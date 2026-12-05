@@ -11,8 +11,8 @@ A UTC machine reads as before.
 
 The cases run real processes, each on a store of its own: `tests/clocked.py` fixes the
 instant the clock reads and runs `uas_workbench.service.cli` as `python -m` runs it, and the
-TZ environment variable sets the machine's offset (AAA5 is -05:00, AAA-5 is +05:00; AAA5BBB
-is -05:00 with daylight saving at -04:00 from the second Sunday of March to the first Sunday of
+TZ environment variable sets the machine's offset (AAA5 is -05:00, AAA-5 is +05:00; DST is
+-05:00 with daylight saving at -04:00 from the second Sunday of March to the first Sunday of
 November), read by the C runtime at process start on Windows and Linux alike.
 """
 
@@ -41,7 +41,12 @@ FIXTURES = HERE / "fixtures"
 LOG = next((FIXTURES / "px4").glob("*.ulg"))
 WHO = ["--by", "A. Tester, maintenance", "--statement", "work done as described"]
 UASW = [sys.executable, "-m", "uas_workbench.service.cli", "--db", "fleet.sqlite"]
-WEST, EAST, DST = "AAA5", "AAA-5", "AAA5BBB"
+WEST, EAST = "AAA5", "AAA-5"
+# The switch dates of a zone with daylight saving and no rule given are the C library's own
+# default: glibc and the Windows C runtime differ. POSIX lets the rule be written out, and glibc
+# keeps it; the Windows C runtime takes no rule and falls back to UTC when given one, and its
+# default is this rule.
+DST = "AAA5BBB" if sys.platform == "win32" else "AAA5BBB,M3.2.0,M11.1.0"
 
 ANNUAL = "the annual inspection of aircraft X-1"
 FROM_LOCAL = ", counted from its date as entered, 2025-08-31, the earlier of that and its UTC date, 2025-09-01"  # noqa: E501
@@ -420,7 +425,7 @@ def test_a_record_in_a_daylight_saving_change_keeps_the_clock_s_instant(
 
 
 class _Eastern(tzinfo):
-    """-05:00, and -04:00 from 2026-03-08 07:00 UTC to 2026-11-01 06:00 UTC: the rule TZ=AAA5BBB
+    """-05:00, and -04:00 from 2026-03-08 07:00 UTC to 2026-11-01 06:00 UTC: the rule DST
     gives that year, written out so that no time zone database is needed."""
 
     START, END = datetime(2026, 3, 8, 7), datetime(2026, 11, 1, 6)
