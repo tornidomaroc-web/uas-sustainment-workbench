@@ -2,36 +2,42 @@
 
 ## Unreleased
 
-## 0.6.7 (2026-11-27)
+## 0.6.7 (2026-12-05)
 
 What operators see change (each entry below gives it in full, with its figures):
 
 - An entry keeps its time as given, offset included, and times are shown in UTC. A calendar
   interval counts from the earlier of its start's two dates, as given and in UTC, and to the
   later of a reading's or an install's, so it never reads later than its dates allow (#174).
-- No annual inspection on record reads not known, where it read serviceable (#150); a log of
-  unknown flight time counts its whole span (#152); inspection hours follow the time in
-  service, whatever order the records arrive in (#151).
+- An aircraft with no annual inspection on record reads not known, where it read serviceable
+  (#150); a log of unknown flight time counts its whole span (#152); inspection hours follow
+  the time in service, whatever order the records arrive in (#151).
 - What an undo brings back is judged as a new entry; a write leaving two live entries where
   one is allowed is refused (#161). A closing store no longer makes a write wait up to 5 s
   (#127). `uasw-census px4-excerpt` refuses a parameter of a type the ULog format does not
   allow (#141, #143). pyulog is held below 1.4.
 
-Earlier than on 0.6.6, never later: of 278,010 calendar readings swept on both versions, none
-reads later and 60,519 read earlier, by one day for a time given west of UTC late in the day
-(an install then is refused on a calendar life's last day), and by 28 to 32 days for an annual
-inspection entered east of UTC early on the 1st of a month (#149). A log's span and an
-inspection's stated hours can also make an item read earlier, as their entries say.
+Earlier than on 0.6.6, never later: a calendar interval now counts from the earlier of its
+start's date as given and its UTC date, and to the later of its end's, where 0.6.6 took the
+date as given at both ends, so a calendar reading can only read earlier: by one day for a time
+given west of UTC late in the day (an install then is refused on a calendar life's last day),
+and by a month for an annual inspection entered east of UTC early on the 1st of a month (#149,
+#174). A log's span and an inspection's stated hours can also make an item read earlier, as
+their entries say.
 
 After upgrading: `uasw verify` prints the same journal head as before. A pack made from a store
 holding entries given with an offset carries another ledger hash with no record changed, so
 compare journal heads, not pack hashes. A store holding two live entries where one is allowed
-reads as before; LIMITS.md gives each repair (#165). Known issues that can read later than the
-records allow: #176, #169, #165 and #153, listed at the end of this section.
+reads as before; LIMITS.md gives each repair (#165). Known issues that can read late: #176,
+#169, #165, #153 and #87, listed at the end of this section.
 
 - pyulog is held below 1.4 (`pyulog>=1.3.0,<1.4`). pyulog 1.4.0, published on 2026-11-26,
   changes how a ULog is parsed, and the suite has not been run on it, so until moving to it
   is a change of its own, every install reads a log as 1.3.0 reads it.
+- The dev extra pins ruff 0.17.6 and mypy 2.4.1, the versions CI passed with for this
+  release, so a release of either cannot turn the checks red with no change to the code;
+  moving either is a change of its own (closes #171). An install without the dev extra is
+  unchanged.
 - A log whose flight time is not known now counts its whole span as hours, the most it can
   have flown (closes #152). Such a log (an ArduPilot log with no STAT messages, a ULog with
   no vehicle_land_detected topic) counted one cycle and no hours, so a part could read younger
@@ -61,12 +67,10 @@ records allow: #176, #169, #165 and #153, listed at the end of this section.
   correcting it, brings back the entry it had retracted, and such a write was judged only by
   the kind of the entry it superseded, itself a retraction. With 200 h before the first log,
   a 100-hour inspection before it stated at 150 h and 105 h flown since (55.0 h overdue,
-  unserviceable), undoing the retraction of a later entry of 100 h was accepted and the item
-  read not known; so did undoing the retraction of the 150 h inspection while 100 h stood
-  (105.0 h overdue before). Three levels down a chain of retractions the 200 h entry could be
-  retracted again unjudged, and the item read 5.0 h overdue within its tolerance, the
-  aircraft serviceable with deferred defects. Now whatever a write brings back or retracts
-  again, at any depth, is judged as if it were written today: the entry that comes back
+  unserviceable), undoing the retraction of a later entry of 100 h was accepted, and 0.6.6
+  then read the item due in 45.0 h, serviceable; so did undoing the retraction of the 150 h
+  inspection while 100 h stood (105.0 h overdue before). Now whatever a write brings back or
+  retracts again, at any depth, is judged as if it were written today: the entry that comes back
   against the records at its date and by every other check a new entry of its kind faces
   (the next item), the bound on an inspection's hours, and every entry after the earliest one
   the write changes. Refused, with 409 and the entry named: undoing a
@@ -78,11 +82,11 @@ records allow: #176, #169, #165 and #153, listed at the end of this section.
   operator to retract or correct the entry the correction supersedes, which cannot be done;
   that refusal now names the entry of the hours to correct, or says to record the inspection
   again with at most the hours the records allow. A store written before this that already
-  holds such an undo keeps its rows and its journal head, its item reads as such a store
-  read before (not known with the sentence saying the records disagree, or "at least" so
-  many hours overdue when the dated logs since put it past its tolerance), and undoing the
-  undo is accepted. The seed, its journal head, the SYN-04 pack and the static export are
-  unchanged.
+  holds such an undo keeps its rows and its journal head, its item reads not known with the
+  sentence saying the records disagree, or "at least" so many hours overdue when the dated
+  logs since put it past its tolerance (0.6.6 read the store above due in 45.0 h,
+  serviceable), and undoing the undo is accepted. The seed, its journal head, the SYN-04 pack
+  and the static export are unchanged.
 - What a write brings back faces every check a new entry of its kind and date faces (#161,
   second round). The first round judged an entry brought back against the records at its
   date and the bound on an inspection's hours, but not against the checks that look at the
@@ -217,9 +221,9 @@ records allow: #176, #169, #165 and #153, listed at the end of this section.
   inspection is still counted from zero time in service with none on record. Not overdue:
   the records show that none was entered, not that none was done, and a not-known state is
   never a grounded-flight finding. A date before the first annual on record reads the same
-  way. The seeded fleet records an annual for every aircraft and the two showcase aircraft
-  hold no record, so the seed, its journal head, the SYN-04 pack and the static export are
-  unchanged.
+  way. The seeded fleet records an annual for every aircraft that holds a maintenance record;
+  SYN-06 and the two showcase aircraft hold none and read not known for that, as before, so
+  the seed, its journal head, the SYN-04 pack and the static export are unchanged.
 - A `uasw` command that writes, or a service stopping, closing its store beside a running
   service makes a write there wait about a tenth or two of a second where it waited up to the
   5 s busy timeout (closes #127). `Store.close()` folds the WAL without waiting for anything
@@ -281,6 +285,9 @@ Can read later than the records allow:
 - #153: flight no log covers adds no cycle, and counts toward the part fitted
   when the log before it started, so a cycle limit can read lower, and a part fitted between
   the two logs younger, than they may be.
+- #87 (in 0.6.6 too): a log refused as damaged stores nothing, so its flight adds no cycle
+  and its hours count only as far as a later log's lifetime counter covers them; the refusal
+  says so.
 
 Can read earlier, more used than the records allow:
 

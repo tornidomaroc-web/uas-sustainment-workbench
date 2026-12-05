@@ -119,12 +119,14 @@ after it, listed under Unreleased in [CHANGELOG.md](CHANGELOG.md). A clone gives
 `git checkout v0.6.7` gives you the release.
 
 **Known issues.** The 0.6.7 section of [CHANGELOG.md](CHANGELOG.md) lists the open issues
-this release knows of. Four can read an item later than the records allow: with no `--at`
+this release knows of. Five can read an item later than the records allow: with no `--at`
 or `--as-of`, the command line counts the UTC date, not the machine's local one, so give
 both with their offset (#176); a log with no UTC start counts toward no part (#169); a store
 written before 0.6.7 that holds two live entries where one is allowed reads as it did (#165,
-repairs in [LIMITS.md](LIMITS.md)); and flight no log covers adds no cycle and counts toward
-the part fitted when the log before it started (#153).
+repairs in [LIMITS.md](LIMITS.md)); flight no log covers adds no cycle and counts toward
+the part fitted when the log before it started (#153); and a log refused as damaged stores
+nothing, so its flight adds no cycle and its hours count only as far as a later log's lifetime
+counter covers them, as the refusal says (#87).
 
 **What it does not do, and how it is checked.** It does not certify airworthiness or release
 an aircraft to service. It takes each entry at the word of the person who made it: there are
@@ -132,12 +134,8 @@ no users, no roles and no signatures, and a write needs one shared token or, whe
 set, must come from this machine. What each part cannot tell, measured, is in
 [LIMITS.md](LIMITS.md). On every pull request CI runs lint, strict types and the tests on
 Linux and Windows, and renders the demo page in a headless browser. The code is written with
-an AI coding assistant, as the Co-Authored-By lines in the commit history show. No pull
-request carries a GitHub review. Pull request #110 carries a check posted before the merge
-under the owner's account, written by a separate session of the same AI assistant, not by a
-person: it ran the suite again and measured main against the change
-(<https://github.com/tornidomaroc-web/uas-sustainment-workbench/pull/110#issuecomment-6256552924>).
-Pull requests before it carry no such comment.
+an AI coding assistant, as the Co-Authored-By lines in the commit history show. No person has
+reviewed it, and no pull request carries a GitHub review.
 
 The rest of this README describes each part in detail.
 
