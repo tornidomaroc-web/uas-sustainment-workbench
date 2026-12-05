@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+What operators see change:
+
+- A time left out is this machine's present with its UTC offset: an entry recorded with no
+  `--at`, a reading with no `--as-of` and a service read with no `as_of` count to the
+  machine's local date at the calendar bound of #174, so an annual inspection or a battery
+  life no longer reads not yet due late in the evening west of UTC or early in the morning
+  east of UTC when it is overdue (#176). A machine whose zone is UTC reads as before.
+
+Earlier than on 0.6.7, never later:
+
+- #176: with no `--at`, `uasw record` stamped an entry with the time now in UTC, and with no
+  `--as-of`, `evidence`, `records`, `fleet-records` and `ask` counted to it, as the service
+  did for a read with no `as_of` and `export-static` did for the page. The clock is now read
+  in one place, `uas_workbench.clock`, and a time left out carries the machine's offset, so
+  its date as given is the local date and the #174 bound takes it. Measured, each command its
+  own process, the clock fixed: an annual inspection recorded with no `--at` at 22:00 on
+  2025-08-31 on a -05:00 machine read due by 2026-09-30, in 15 days, serviceable, on
+  2026-09-15; it now reads 15 days overdue, unserviceable, as it does given `--at` with its
+  offset. An annual due by 2026-08-31, read with no `--as-of` at 02:00 on 2026-09-01 on a
+  +05:00 machine, read due in 0 days, serviceable; it now reads 1 day overdue, unserviceable.
+  The same holds for a battery pack's calendar life, for an install checked against it
+  (refused at 02:30 on the day after the life's last day on a +05:00 machine, where it was
+  fitted) and for the due-soon threshold. The mirrors, recording early on the 1st east of UTC
+  and reading late on a month's last day west of UTC, read as before: there the UTC date was
+  already the bound.
+- The cost: where the machine's local date and its UTC date differ, a calendar item reads up
+  to one day earlier than 0.6.7 read it, and an inspection recorded late on a month's last
+  day west of UTC falls due a month earlier, as #174 states for a time given with its
+  offset. New rows keep the machine's offset; times are shown in UTC. The service counts to
+  its own machine's present: a container as built sets no zone and reads as before.
+- After upgrading: a row written with no `--at` by 0.6.7 or earlier holds the UTC time alone
+  and reads as before; LIMITS.md gives the repair, a correction giving the same instant with
+  its offset. `uasw verify` prints the same journal head as before.
+
 ## 0.6.7 (2026-12-05)
 
 What operators see change (each entry below gives it in full, with its figures):

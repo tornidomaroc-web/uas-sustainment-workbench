@@ -23,6 +23,8 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from uas_workbench import clock
+
 from . import ardupilot, px4, report, sample
 from .excerpt import excerpt, excerpt_ulog
 from .fetch import fetch_alfa, fetch_px4, pick_within_cap
@@ -175,7 +177,9 @@ def cmd_run(args: argparse.Namespace) -> None:
         summaries.append(report.summarise(source, group, members, specs[source]))
 
     args.out.mkdir(parents=True, exist_ok=True)
-    meta: dict[str, Any] = {"generated_utc": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
+    meta: dict[str, Any] = {
+        "generated_utc": clock.now().astimezone(dt.UTC).isoformat(timespec="seconds")
+    }
     candidates = args.px4 / "candidates.json"
     if candidates.exists():
         index_meta = json.loads(candidates.read_text(encoding="utf-8"))["meta"]

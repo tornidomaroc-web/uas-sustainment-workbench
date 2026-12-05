@@ -28,6 +28,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from uas_workbench import clock
 from uas_workbench.assistant import RefusedCall
 from uas_workbench.fleet import load_config
 from uas_workbench.fleet.showcase import showcase
@@ -365,13 +366,12 @@ def cmd_export_static(args: argparse.Namespace) -> None:
 def cmd_ask(args: argparse.Namespace) -> None:
     """Ask the local model one question through the service's read-only endpoints."""
     import json
-    from datetime import UTC, datetime
 
     from uas_workbench.assistant import OllamaBackend, ask, service_caller
     from uas_workbench.assistant.recording import from_answer, save
 
     caller = service_caller(args.url)
-    as_of = _when(args.as_of, "--as-of") or datetime.now(UTC)
+    as_of = _when(args.as_of, "--as-of") or clock.now()
     backend = OllamaBackend(args.model, host=args.ollama)
     answer = ask(args.question, backend=backend, caller=caller, as_of=as_of)
     print(answer.text)
@@ -387,7 +387,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
         f"as of {as_of.astimezone(UTC).isoformat()}"
     )
     if args.record:
-        recording = from_answer(answer, datetime.now(UTC).replace(microsecond=0))
+        recording = from_answer(answer, clock.now().astimezone(UTC).replace(microsecond=0))
         try:
             save(recording, args.record)
         except OSError as exc:
@@ -418,7 +418,6 @@ def cmd_evidence(args: argparse.Namespace) -> None:
     """Write the draft evidence pack for one aircraft as HTML, and as JSON with --json."""
     import json
     import sys
-    from datetime import UTC, datetime
 
     from uas_workbench.evidence import build_pack, render_html
 
@@ -426,7 +425,7 @@ def cmd_evidence(args: argparse.Namespace) -> None:
     if store.get_aircraft(args.aircraft) is None:
         print(f"refused (404): aircraft {args.aircraft} is not in the store", file=sys.stderr)
         sys.exit(1)
-    as_of = _when(args.as_of, "--as-of") or datetime.now(UTC)
+    as_of = _when(args.as_of, "--as-of") or clock.now()
     pack = build_pack(store, args.aircraft, load_config(), as_of=as_of, commit=current_commit())
     _write(args.out, render_html(pack))
     written = [str(args.out)]
@@ -442,7 +441,6 @@ def cmd_records(args: argparse.Namespace) -> None:
     """Write the draft records summary for one aircraft as HTML, and as JSON with --json."""
     import json
     import sys
-    from datetime import UTC, datetime
 
     from uas_workbench.evidence import build_records, render_records_html
 
@@ -450,7 +448,7 @@ def cmd_records(args: argparse.Namespace) -> None:
     if store.get_aircraft(args.aircraft) is None:
         print(f"refused (404): aircraft {args.aircraft} is not in the store", file=sys.stderr)
         sys.exit(1)
-    as_of = _when(args.as_of, "--as-of") or datetime.now(UTC)
+    as_of = _when(args.as_of, "--as-of") or clock.now()
     pack = build_records(store, args.aircraft, load_config(), as_of=as_of, commit=current_commit())
     _write(args.out, render_records_html(pack))
     written = [str(args.out)]
@@ -468,12 +466,11 @@ def cmd_records(args: argparse.Namespace) -> None:
 def cmd_fleet_records(args: argparse.Namespace) -> None:
     """Write the draft records summary of the whole fleet as HTML, and as JSON with --json."""
     import json
-    from datetime import UTC, datetime
 
     from uas_workbench.evidence import build_fleet_records, render_fleet_records_html
 
     store = open_store(args.db, create=False, reads_only=True)
-    as_of = _when(args.as_of, "--as-of") or datetime.now(UTC)
+    as_of = _when(args.as_of, "--as-of") or clock.now()
     summary = build_fleet_records(store, load_config(), as_of=as_of, commit=current_commit())
     _write(args.out, render_fleet_records_html(summary))
     written = [str(args.out)]
@@ -516,17 +513,19 @@ def cmd_verify(args: argparse.Namespace) -> None:
 def _record_entry(args: argparse.Namespace, subject: str, kind_: str, **details: object) -> None:
     """Build one entry from the parsed arguments, validate and append it, and print it."""
     import sys
-    from datetime import UTC, datetime
 
     from uas_workbench.ledger import NOTE, Entry, LedgerError, append
 
-    now = datetime.now(UTC).replace(microsecond=0)
+    # The machine's present with its UTC offset, so that an entry given no --at has the local
+    # date as its date as given (issue #176); it is recorded, and checked against, in UTC.
+    present = clock.now().replace(microsecond=0)
+    now = present.astimezone(UTC)
     given = _when(args.at, "--at")
     supersedes = getattr(args, "supersedes", None)
     config = load_config()
 
     def attempt(store: Store) -> Entry:
-        at = given or now
+        at = given or present
         if supersedes is not None and not args.at and kind_ != "retraction":
             # A correction keeps the date of the entry it corrects; without --at, that date.
             corrected = store.entry(supersedes)
@@ -628,15 +627,22 @@ def cmd_record(args: argparse.Namespace) -> None:
             print(line)
 
 
+# What a time left out is (issue #176): the machine's clock with its UTC offset (clock.now).
+NOW_HELP = "default now, with this machine's UTC offset, so its date as given is the local date"
 AT_HELP = (
     "when it happened (ISO 8601; an offset is kept, a time with none is UTC; a calendar "
-    "interval counts from the earlier of its date as given and its UTC date); default now"
+    f"interval counts from the earlier of its date as given and its UTC date); {NOW_HELP}"
 )
 # An install starts no calendar interval: it is checked against the part's calendar life, which
 # counts to the later of its two dates (validate._limits_past, issue #174).
 INSTALL_AT_HELP = (
     "when it was fitted (ISO 8601; an offset is kept, a time with none is UTC; the part's "
-    "calendar life is checked to the later of its date as given and its UTC date); default now"
+    "calendar life is checked to the later of its date as given and its UTC date); "
+    f"{NOW_HELP}"
+)
+AS_OF_HELP = (
+    "fixed computation date (ISO 8601; a time with no offset is UTC; a calendar item counts "
+    f"to the later of its date as given and its UTC date); {NOW_HELP}"
 )
 
 
@@ -746,8 +752,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="also write the pack as JSON next to it")
     p.add_argument(
         "--as-of",
-        help="fixed computation date (ISO 8601; a time with no offset is UTC; a calendar item "
-        "counts to the later of its date as given and its UTC date); default now",
+        help=AS_OF_HELP,
     )
     p.set_defaults(func=cmd_evidence)
 
@@ -761,8 +766,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="also write the summary as JSON next to it")
     p.add_argument(
         "--as-of",
-        help="fixed computation date (ISO 8601; a time with no offset is UTC; a calendar item "
-        "counts to the later of its date as given and its UTC date); default now",
+        help=AS_OF_HELP,
     )
     p.set_defaults(func=cmd_records)
 
@@ -776,8 +780,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="also write the summary as JSON next to it")
     p.add_argument(
         "--as-of",
-        help="fixed computation date (ISO 8601; a time with no offset is UTC; a calendar item "
-        "counts to the later of its date as given and its UTC date); default now",
+        help=AS_OF_HELP,
     )
     p.set_defaults(func=cmd_fleet_records)
 
@@ -799,8 +802,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default="qwen3:8b")
     p.add_argument(
         "--as-of",
-        help="fixed computation date (ISO 8601; a time with no offset is UTC; a calendar item "
-        "counts to the later of its date as given and its UTC date); default now",
+        help=AS_OF_HELP,
     )
     p.add_argument("--record", type=Path, help="save the run as a replayable recording")
     p.add_argument("--json", action="store_true", help="also print the records fetched")

@@ -12,14 +12,14 @@ when its time arrives.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-import uas_workbench.service.app as app_module
+from uas_workbench import clock
 from uas_workbench.assistant.recording import load_recordings, replay
 from uas_workbench.evidence import build_pack
 from uas_workbench.fleet import load_config
@@ -223,16 +223,10 @@ def test_the_board_honours_as_of(client: TestClient) -> None:
 #    recorded call depends on the day the test runs. Every recorded call carries the run's
 #    as_of; the one run once kept from before list_aircraft was dated was re-recorded in
 #    0.3.0, so no allowance for an undated query remains.
-class _Frozen(datetime):
-    @classmethod
-    def now(cls, tz: tzinfo | None = None) -> _Frozen:
-        return cls(FROZEN.year, FROZEN.month, FROZEN.day, tzinfo=tz or UTC)
-
-
 def test_recorded_runs_replay_identically_with_the_clock_frozen_in_2028(
     monkeypatch: pytest.MonkeyPatch, client: TestClient
 ) -> None:
-    monkeypatch.setattr(app_module, "datetime", _Frozen)
+    monkeypatch.setattr(clock, "now", lambda: FROZEN)  # the one read of the clock (#176)
     assert client.get("/aircraft").json()[0]  # the frozen clock is what "now" means here
 
     def call(path: str, query: dict[str, str]) -> Any:

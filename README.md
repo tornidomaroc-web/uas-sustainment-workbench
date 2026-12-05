@@ -119,10 +119,12 @@ after it, listed under Unreleased in [CHANGELOG.md](CHANGELOG.md). A clone gives
 `git checkout v0.6.7` gives you the release.
 
 **Known issues.** The 0.6.7 section of [CHANGELOG.md](CHANGELOG.md) lists the open issues
-this release knows of. Five can read an item later than the records allow: with no `--at`
-or `--as-of`, the command line counts the UTC date, not the machine's local one, so give
-both with their offset (#176); a log with no UTC start counts toward no part (#169); a store
-written before 0.6.7 that holds two live entries where one is allowed reads as it did (#165,
+this release knows of. On 0.6.7, with no `--at` or `--as-of`, the command line counts the
+UTC date, not the machine's local one, so give both with their offset there (#176); main
+takes the machine's offset for a time left out (Unreleased in [CHANGELOG.md](CHANGELOG.md)).
+Four more can read an item later than the records allow: a log with no UTC start counts
+toward no part (#169); a store written before 0.6.7 that holds two live entries where one is
+allowed reads as it did (#165,
 repairs in [LIMITS.md](LIMITS.md)); flight no log covers adds no cycle and counts toward
 the part fitted when the log before it started (#153); and a log refused as damaged stores
 nothing, so its flight adds no cycle and its hours count only as far as a later log's lifetime

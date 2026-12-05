@@ -472,12 +472,19 @@ field-level tables. This file is about what that means for a maintenance tool.
   a calendar month in cannot be known here. A calendar interval is counted from the earlier
   of its start's two dates (an inspection's completion) and to the later of its end's (the
   computation date, `as_of`, and the time of an install checked against a calendar life); a
-  time with no offset is UTC, so its two dates are one. With no `--at` or `--as-of` the
-  command line takes the time now in UTC, so the machine's local date is not one of the two
-  and the bound cannot take it: an entry made late in the evening west of UTC carries the
-  next day's date, and a reading early in the day east of UTC counts to the day before, a
-  late reading in 0.6.6 as well (#176). Given with their offset, both are counted at the
-  bound. A battery's calendar life counts from
+  time with no offset is UTC, so its two dates are one. A time left out is the present of
+  the machine the command runs on, with that machine's UTC offset at that instant (#176): an
+  entry recorded with no `--at`, a reading with no `--as-of`, and a service read with no
+  `as_of`. Its date as given is then the machine's local date, and the bound takes it. 0.6.7
+  and earlier took the time now in UTC, so an entry made late in the evening west of UTC
+  carried the next day's date, and a reading early in the day east of UTC counted to the day
+  before. A machine whose zone is UTC reads as before. The service takes its own machine's
+  offset: a container as built sets no zone, so it counts in UTC as 0.6.7 did, and a client
+  in another zone sends `as_of` with its own offset, as `uasw ask` does. A machine whose zone
+  is set wrong stamps that zone's offset: the bound then reads no later than the UTC count,
+  and up to one day earlier. Times are still shown in UTC, and a stamp that only says when
+  something was made or recorded (`recorded_utc`, a pack's `generated_utc`, a journal link)
+  is the same instant, written in UTC. A battery's calendar life counts from
   its `--since` date, which carries no offset. Each calendar alone reads late one way: 0.6.6
   and earlier took the date as given, so an annual inspection entered at
   2025-09-01T02:00+05:00 (2025-08-31 21:00 UTC) fell due a month late and a query at
@@ -509,7 +516,13 @@ field-level tables. This file is about what that means for a maintenance tool.
   it is counted in UTC, up to a month late for an entry given west of UTC on a month's last
   evening. A correction (`--supersedes`, or `supersedes` in `POST /entries`) giving the same
   time with its offset as entered is accepted as the same instant, and the item then counts
-  from its date as entered. An evidence pack hashes the entries as shown, in UTC, so a pack
+  from its date as entered. A row written with no `--at` by 0.6.7 or earlier holds the UTC
+  time alone in the same way, is read so, and is repaired the same way: an annual inspection
+  recorded with no `--at` at 22:00 on 2025-08-31 on a -05:00 machine reads due by
+  2026-09-30, in 15 days, serviceable, on 2026-09-15; after a correction giving
+  `--at 2025-08-31T22:00:00-05:00` it reads 15 days overdue, unserviceable. A correction
+  with no `--at` keeps the time of the entry it corrects, so it repairs nothing here. An
+  evidence pack hashes the entries as shown, in UTC, so a pack
   made from a 0.6.6 store holding an offset carries a ledger hash other than the one a pack
   made under 0.6.6 carried for the same records; the pack says a different hash means the
   ledger changed, which does not hold across this upgrade. The journal head is the same before and after; the pack does not carry it, so compare such stores by the head uasw verify prints, which the records summary also carries.

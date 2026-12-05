@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -51,14 +51,13 @@ from test_utc_offsets import (
     write_as_0_6_6,
 )
 
+from uas_workbench import clock
 from uas_workbench.assistant.tools import resolve
 from uas_workbench.fleet import load_config
 from uas_workbench.fleet.synthetic import generate
 from uas_workbench.ledger.model import Entry
 from uas_workbench.life import Component, InspectionDone, Installation
 from uas_workbench.life.cue import item_cue
-from uas_workbench.service import app as app_module
-from uas_workbench.service import static_export
 from uas_workbench.service.static_export import export_static
 from uas_workbench.service.store import Store
 
@@ -608,20 +607,14 @@ def test_the_assistant_sends_as_of_with_the_offset_it_was_given() -> None:
     assert query["as_of"] == "2026-09-01T02:00:00Z"
 
 
-class _Frozen(datetime):
-    @classmethod
-    def now(cls, tz: tzinfo | None = None) -> _Frozen:
-        return cls(2026, 9, 15, tzinfo=tz or UTC)
-
-
 # The static export reads the store at its own now (frozen here): the west entry is listed in
 # UTC and counted from its date as entered, in its data and its page.
 def test_the_static_export_counts_a_west_entry_from_its_date_as_entered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     annual_store(tmp_path, "2025-08-31T22:00:00-05:00")
-    monkeypatch.setattr(static_export, "datetime", _Frozen)
-    monkeypatch.setattr(app_module, "datetime", _Frozen)
+    # The one read of the clock (#176), at 2026-09-15 00:00 UTC.
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 9, 15, tzinfo=UTC))
     store = Store(str(tmp_path / "fleet.sqlite"))
     try:
         store.add_fleet(generate(load_config()))  # the export's sample pack is SYN-04's

@@ -28,7 +28,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from uas_workbench import __version__
+from uas_workbench import __version__, clock
 from uas_workbench.fleet import FleetConfig
 from uas_workbench.ledger import UnreadableRecord
 from uas_workbench.service.store import Store
@@ -133,7 +133,7 @@ def build_fleet_records(
     commit: str | None,
     generated_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    now = generated_utc or datetime.now(UTC).replace(microsecond=0)
+    now = generated_utc or clock.now().astimezone(UTC).replace(microsecond=0)
     with store.snapshot():
         integrity = _integrity(store.journal_state())
         readable = _readable(store.readable())
