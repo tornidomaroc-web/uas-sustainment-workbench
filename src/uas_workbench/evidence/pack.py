@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from uas_workbench import __version__
+from uas_workbench import __version__, clock
 from uas_workbench.fleet import FleetConfig
 from uas_workbench.fleet.model import Aircraft
 from uas_workbench.flight import Reconciliation
@@ -228,7 +228,7 @@ def _build_pack(
     aircraft = store.get_aircraft(aircraft_key)
     if aircraft is None:
         raise KeyError(aircraft_key)
-    now = generated_utc or datetime.now(UTC).replace(microsecond=0)
+    now = generated_utc or clock.now().astimezone(UTC).replace(microsecond=0)
     # Everything the pack reads is fixed at as_of: the entries that had occurred by then
     # (liveness decided over the whole ledger), and the flights whose logs had ended by then.
     # Each read that can meet a record the store cannot read is tried on its own, so what

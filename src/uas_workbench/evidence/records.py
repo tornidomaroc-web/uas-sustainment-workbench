@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from uas_workbench import __version__
+from uas_workbench import __version__, clock
 from uas_workbench.fleet import FleetConfig
 from uas_workbench.fleet.model import Aircraft
 from uas_workbench.flight.record import FlightRecord, is_known
@@ -296,7 +296,7 @@ def _build_records(
     aircraft = store.get_aircraft(aircraft_key)
     if aircraft is None:
         raise KeyError(aircraft_key)
-    now = generated_utc or datetime.now(UTC).replace(microsecond=0)
+    now = generated_utc or clock.now().astimezone(UTC).replace(microsecond=0)
     # Each read that can meet a record the store cannot read is tried on its own, so what
     # that record leaves unknown is said where it would have been shown, and nothing else.
     ledger: UnreadableRecord | None = None

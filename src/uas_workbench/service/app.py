@@ -34,7 +34,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from uas_workbench import __version__
+from uas_workbench import __version__, clock
 from uas_workbench.fleet import FleetConfig, load_config
 from uas_workbench.fleet.model import Aircraft
 from uas_workbench.flight import Reconciliation, is_known, reconcile
@@ -408,7 +408,7 @@ def due_view(
     The records are folded from the entries that had occurred by `as_of`, and only the
     flights whose logs had ended by then count; see uas_workbench.ledger.project.
     """
-    at = as_of or datetime.now(UTC)
+    at = as_of or clock.now()
     due = due_list(
         aircraft.key,
         maintenance=store.maintenance(aircraft.key, at),
@@ -602,7 +602,7 @@ def grounded_view(
     """The logged flights of one aircraft that started while the records show it grounded,
     among the logs that had ended by `as_of` (default: now), and the logs not judged with
     why. Each log is judged on the board at its own start, as the ledger stands today."""
-    at = as_of or datetime.now(UTC)
+    at = as_of or clock.now()
     excluded = (
         f"aircraft {aircraft.key} is a public showcase aircraft: no maintenance record is held "
         "or accepted for it, so its flights are not judged"
@@ -654,7 +654,7 @@ def fleet_grounded(
     store: Store, config: FleetConfig, as_of: datetime | None = None, cues: bool = False
 ) -> FleetGroundedOut:
     """Every such flight across the fleet, in the order the logs started."""
-    at = as_of or datetime.now(UTC)
+    at = as_of or clock.now()
     views = [grounded_view(store, a, config, at, cues)[1] for a in store.aircraft()]
     findings = sorted(
         (f for v in views for f in v.findings), key=lambda f: (f.utc_start, f.aircraft_key)
@@ -687,7 +687,7 @@ def refresh_gauges(store: Store, config: FleetConfig) -> None:
     writes answered at once each refresh after their commit, and the one that read the store
     first set its gauges last, so the older state's stood."""
     with _REFRESHING, store.snapshot():
-        at = datetime.now(UTC)
+        at = clock.now()
         FLIGHTS_STORED.set(store.flight_count())
         kinds: Counter[str] = Counter()
         statuses: Counter[str] = Counter()
@@ -734,7 +734,13 @@ READERS = {".ulg": read_ulog, ".bin": read_dataflash}
 
 
 AsOf = Annotated[
-    datetime | None, Query(description="Compute the due list at this UTC time instead of now.")
+    datetime | None,
+    Query(
+        description="Compute at this time instead of now. A time with an offset keeps it and "
+        "one with none is UTC; a calendar item counts to the later of its date as given and its "
+        "UTC date. Left out, now with this server machine's UTC offset (issue #176): a client in "
+        "another zone sends its own offset."
+    ),
 ]
 Cues = Annotated[
     bool,
@@ -1038,7 +1044,7 @@ def create_app(
             store,
             aircraft.key,
             cfg,
-            as_of=_utc(as_of) or datetime.now(UTC),
+            as_of=_utc(as_of) or clock.now(),
             commit=os.environ.get("UASW_COMMIT") or None,
         )
 
@@ -1063,7 +1069,7 @@ def create_app(
             store,
             aircraft.key,
             cfg,
-            as_of=_utc(as_of) or datetime.now(UTC),
+            as_of=_utc(as_of) or clock.now(),
             commit=os.environ.get("UASW_COMMIT") or None,
         )
 
@@ -1090,7 +1096,7 @@ def create_app(
         return build_fleet_records(
             store,
             cfg,
-            as_of=_utc(as_of) or datetime.now(UTC),
+            as_of=_utc(as_of) or clock.now(),
             commit=os.environ.get("UASW_COMMIT") or None,
         )
 
@@ -1125,12 +1131,13 @@ def create_app(
         Refusals: 404 unknown aircraft or component, 403 a public showcase aircraft, 409 a
         transition the records cannot accept, 422 a shape error. Nothing is written then.
         """
+        now = clock.now().astimezone(UTC)
         entry = Entry(
             id=None,
             subject=body.subject,
             kind=body.kind,
             occurred_utc=_utc(body.occurred_utc) or body.occurred_utc,
-            recorded_utc=datetime.now(UTC).replace(microsecond=0),
+            recorded_utc=now.replace(microsecond=0),
             entered_by=body.entered_by,
             statement=body.statement,
             details=body.details,
@@ -1139,9 +1146,7 @@ def create_app(
             synthetic=False,
         )
         try:
-            stored = append(
-                store, entry, policy=cfg.life, now=datetime.now(UTC), tolerance_s=cfg.tolerance_s
-            )
+            stored = append(store, entry, policy=cfg.life, now=now, tolerance_s=cfg.tolerance_s)
         except LedgerError as exc:
             raise HTTPException(exc.status, exc.detail) from exc
         refresh_gauges(store, cfg)

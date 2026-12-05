@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC
 from importlib import resources
 from pathlib import Path
 
+from uas_workbench import clock
 from uas_workbench.assistant.recording import NOTICE as ASSISTANT_NOTICE
 from uas_workbench.assistant.recording import load_recordings
 from uas_workbench.assistant.recording import to_json as recording_to_json
@@ -46,8 +47,12 @@ SAMPLE_EVIDENCE_KEY = "SYN-04"  # a synthetic aircraft with an overdue part and 
 def export_static(store: Store, out_dir: Path, config: FleetConfig | None = None) -> Path:
     cfg = config or load_config()
     out_dir.mkdir(parents=True, exist_ok=True)
-    now = datetime.now(UTC).replace(microsecond=0)
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")  # the form the API models serialise to
+    # The machine's present with its UTC offset, as every read with no as_of (issue #176);
+    # the page's stamp shows it in UTC.
+    now = clock.now().replace(microsecond=0)
+    stamp = now.astimezone(UTC).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )  # the form the API models serialise to
     aircraft: list[dict[str, object]] = []
     findings: list[dict[str, object]] = []
     for a in store.aircraft():

@@ -25,13 +25,14 @@ import sqlite3
 import threading
 import time
 from collections import Counter
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from uas_workbench import clock
 from uas_workbench.fleet import load_config
 from uas_workbench.fleet.model import Aircraft
 from uas_workbench.fleet.showcase import showcase
@@ -51,15 +52,9 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 FROZEN = datetime(2026, 10, 1, 12, tzinfo=UTC)
 
 
-class _Frozen(datetime):
-    @classmethod
-    def now(cls, tz: tzinfo | None = None) -> _Frozen:
-        return cls(FROZEN.year, FROZEN.month, FROZEN.day, FROZEN.hour, tzinfo=tz or UTC)
-
-
 @pytest.fixture(autouse=True)
 def frozen(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(app_module, "datetime", _Frozen)
+    monkeypatch.setattr(clock, "now", lambda: FROZEN)  # the one read of the clock (#176)
 
 
 def extra_aircraft(n: int) -> list[Aircraft]:

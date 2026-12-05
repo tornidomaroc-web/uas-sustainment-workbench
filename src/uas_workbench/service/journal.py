@@ -37,6 +37,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from uas_workbench import clock
+
 VERSION = "uasw-journal/1"  # the first line of every link hash: a change to the form is a new chain
 GENESIS = "0" * 64  # the previous hash of the first link, and the head of an empty journal
 KINDS = ("entry", "flight", "note")
@@ -157,7 +159,7 @@ def migrate(db: sqlite3.Connection, now: datetime | None = None) -> None:
     flights = [int(r[0]) for r in db.execute("SELECT id FROM flights ORDER BY id").fetchall()]
     entries = [int(r[0]) for r in db.execute("SELECT id FROM entries ORDER BY id").fetchall()]
     if flights or entries:
-        at = (now or datetime.now(UTC)).replace(microsecond=0).isoformat()
+        at = (now or clock.now().astimezone(UTC)).replace(microsecond=0).isoformat()
         note = {
             "note": MIGRATION_NOTE.format(flights=len(flights), entries=len(entries)),
             "flights": len(flights),
