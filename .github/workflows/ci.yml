@@ -50,7 +50,7 @@ jobs:
   windows:
     name: windows (${{ matrix.python-version }})
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
