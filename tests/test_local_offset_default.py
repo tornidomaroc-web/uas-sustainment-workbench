@@ -44,8 +44,9 @@ UASW = [sys.executable, "-m", "uas_workbench.service.cli", "--db", "fleet.sqlite
 WEST, EAST = "AAA5", "AAA-5"
 # The switch dates of a zone with daylight saving and no rule given are the C library's own
 # default: glibc and the Windows C runtime differ. POSIX lets the rule be written out, and glibc
-# keeps it; the Windows C runtime takes no rule and falls back to UTC when given one, and its
-# default is this rule.
+# keeps it. The Windows C runtime, run on Windows 11 with Python 3.12 and 3.14, switches on this
+# rule's dates with the rule written out, with none, and with another rule written out, so the
+# short form is kept there (issue #181).
 DST = "AAA5BBB" if sys.platform == "win32" else "AAA5BBB,M3.2.0,M11.1.0"
 
 ANNUAL = "the annual inspection of aircraft X-1"
