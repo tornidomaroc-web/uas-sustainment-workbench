@@ -114,21 +114,37 @@ is not seeded. For your own, put your aircraft's name in place of `my-aircraft` 
 the path of its `.ulg` (PX4) or `.bin` (ArduPilot) log in place of the excerpt's; several logs
 may follow one another on the line. A log is read into a flight record and never stored raw.
 
-**Released and unreleased.** The latest release is 0.6.7. Main can also hold changes made
+**Released and unreleased.** The latest release is 0.6.8. Main can also hold changes made
 after it, listed under Unreleased in [CHANGELOG.md](CHANGELOG.md). A clone gives you main;
-`git checkout v0.6.7` gives you the release.
+`git checkout v0.6.8` gives you the release.
 
-**Known issues.** The 0.6.7 section of [CHANGELOG.md](CHANGELOG.md) lists the open issues
-this release knows of. On 0.6.7, with no `--at` or `--as-of`, the command line counts the
-UTC date, not the machine's local one, so give both with their offset there (#176); main
-takes the machine's offset for a time left out (Unreleased in [CHANGELOG.md](CHANGELOG.md)).
-Four more can read an item later than the records allow: a log with no UTC start counts
-toward no part (#169); a store written before 0.6.7 that holds two live entries where one is
-allowed reads as it did (#165,
-repairs in [LIMITS.md](LIMITS.md)); flight no log covers adds no cycle and counts toward
-the part fitted when the log before it started (#153); and a log refused as damaged stores
-nothing, so its flight adds no cycle and its hours count only as far as a later log's lifetime
-counter covers them, as the refusal says (#87).
+**Known issues.** The 0.6.8 section of [CHANGELOG.md](CHANGELOG.md) lists the open issues
+this release knows of. Seven can read later than the records allow:
+
+- A service read that sends no `as_of`, and the `/metrics` gauges, count to the date of the
+  machine the service runs on. A client whose own date is already the next day reads a
+  calendar item one day late, so an inspection that is overdue can read due today and the
+  aircraft serviceable. Send `as_of` with your offset; the gauges take none (#179).
+- Around a leap day the records summary, and each row of the fleet records summary, can say
+  the records reach back 3 years ("covered") some hours before a count on local dates does
+  (#180).
+- A log whose file name, its extension aside, is already stored for that aircraft is not
+  stored, even when it is another flight, and `uasw ingest` says so in one warning and exits
+  0. The flight is missing from the counts, so an inspection that is overdue can read not
+  yet due. Give each log a name of its own (#147).
+- A log with no UTC start counts toward no part, so a part can read younger than it may be by
+  that log's flight (#169).
+- A store written before 0.6.7 that holds two live entries where one is allowed reads as it
+  did; repairs in [LIMITS.md](LIMITS.md) (#165).
+- Flight no log covers adds no cycle and counts toward the part fitted when the log before it
+  started (#153).
+- A log refused as damaged stores nothing, so its flight adds no cycle and its hours count
+  only as far as a later log's lifetime counter covers them, as the refusal says (#87).
+
+An entry recorded with no `--at` by 0.6.7 or earlier holds the UTC time alone, so an annual
+inspection recorded late on a month's last day west of UTC still reads due a month late until
+a correction gives its offset ([LIMITS.md](LIMITS.md)). Four more can read earlier, more used
+than the records allow: #172, #162, #155 and #154.
 
 **What it does not do, and how it is checked.** It does not certify airworthiness or release
 an aircraft to service. It takes each entry at the word of the person who made it: there are
@@ -217,9 +233,10 @@ the two inspections borrow the shape of the manned Part 91 rules and say so.
 with a synthetic fleet of seven aircraft plus the two real showcase aircraft. `/docs` is the
 auto-generated API reference; `/aircraft`, `/aircraft/{key}/flights` and
 `/aircraft/{key}/reconcile` return the records and findings; `/aircraft/{key}/due` is the due
-list with the board state and its reasons, computed now or at `?as_of=`, and `/aircraft` takes
-the same `?as_of=`. Both, and `/fleet/due`, take `?cues=true`, which adds a short cue beside
-every sentence: at most 40 characters, built from the same fields by one grammar in
+list with the board state and its reasons, computed at `?as_of=`, or, with none sent, at the
+present of the machine the service runs on, in that machine's zone and not the client's
+(#179); `/aircraft` takes the same `?as_of=`. Both, and `/fleet/due`, take `?cues=true`,
+which adds a short cue beside every sentence: at most 40 characters, built from the same fields by one grammar in
 [`life/cue.py`](src/uas_workbench/life/cue.py) ("BAT-04A reached 300-cycle limit",
 "BAT-04B past calendar limit 2026-08-31", "100 h insp 3.6 h overdue, in tolerance", "100 h insp: time in service not known", "AOG
 awaiting parts since 2026-08-14"), for a wall board that cannot carry a paragraph. A cue keeps

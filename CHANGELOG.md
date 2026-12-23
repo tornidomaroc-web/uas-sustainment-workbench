@@ -2,13 +2,28 @@
 
 ## Unreleased
 
-What operators see change:
+## 0.6.8 (2026-12-23)
 
-- A time left out is this machine's present with its UTC offset: an entry recorded with no
-  `--at`, a reading with no `--as-of` and a service read with no `as_of` count to the
-  machine's local date at the calendar bound of #174, so an annual inspection or a battery
-  life no longer reads not yet due late in the evening west of UTC or early in the morning
-  east of UTC when it is overdue (#176). A machine whose zone is UTC reads as before.
+What operators see, late readings before anything else (figures in the entries below):
+
+- Fixed (#176): with no `--at` or `--as-of`, 0.6.7 took the time now in UTC and lost the
+  machine's local date, so a calendar item (an annual inspection, a part's calendar life)
+  could read one day late, or a month late for an annual inspection recorded on a month's
+  last evening west of UTC. A time left out now carries the machine's own UTC offset, so the
+  item counts from the earlier, and to the later, of the machine's local date and the UTC
+  date. It reads no later than on 0.6.7, and can read earlier.
+- Still late, a service read that sends no `as_of`: it counts to the date of the machine the
+  service runs on, so a client whose own date is already the next day reads a calendar item
+  one day late. Send `as_of` with your offset (#179).
+- Late since 0.6.7, which did not say so: around a leap day the records summary can say the
+  records reach back 3 years some hours before a count on local dates allows (#180).
+- Still late, a row written with no `--at` by 0.6.7 or earlier: it holds the UTC time alone.
+  LIMITS.md gives the repair, a correction giving the same instant with its offset.
+- On a machine whose zone is UTC, a container as built included, readings are as on 0.6.7.
+  `uasw verify` prints the same journal head as before.
+
+Known issues that can read late: #179, #180, #147, #169, #165, #153 and #87, listed at the
+end of this section.
 
 Earlier than on 0.6.7, never later:
 
@@ -16,9 +31,9 @@ Earlier than on 0.6.7, never later:
   `--as-of`, `evidence`, `records`, `fleet-records` and `ask` counted to it, as the service
   did for a read with no `as_of` and `export-static` did for the page. The clock is now read
   in one place, `uas_workbench.clock`, and a time left out carries the machine's offset, so
-  its date as given is the local date and the #174 bound takes it. Measured, each command its
-  own process, the clock fixed: an annual inspection recorded with no `--at` at 22:00 on
-  2025-08-31 on a -05:00 machine read due by 2026-09-30, in 15 days, serviceable, on
+  its date as given is that machine's local date and the #174 bound takes it. Measured, each
+  command its own process, the clock fixed: an annual inspection recorded with no `--at` at
+  22:00 on 2025-08-31 on a -05:00 machine read due by 2026-09-30, in 15 days, serviceable, on
   2026-09-15; it now reads 15 days overdue, unserviceable, as it does given `--at` with its
   offset. An annual due by 2026-08-31, read with no `--as-of` at 02:00 on 2026-09-01 on a
   +05:00 machine, read due in 0 days, serviceable; it now reads 1 day overdue, unserviceable.
@@ -30,11 +45,103 @@ Earlier than on 0.6.7, never later:
 - The cost: where the machine's local date and its UTC date differ, a calendar item reads up
   to one day earlier than 0.6.7 read it, and an inspection recorded late on a month's last
   day west of UTC falls due a month earlier, as #174 states for a time given with its
-  offset. New rows keep the machine's offset; times are shown in UTC. The service counts to
-  its own machine's present: a container as built sets no zone and reads as before.
-- After upgrading: a row written with no `--at` by 0.6.7 or earlier holds the UTC time alone
-  and reads as before; LIMITS.md gives the repair, a correction giving the same instant with
-  its offset. `uasw verify` prints the same journal head as before.
+  offset. New rows keep the machine's offset; times are shown in UTC. The service and its
+  `/metrics` gauges count to the present of the machine the service runs on, not the
+  client's (#179); a container as built sets no zone and reads as before.
+
+A line of the 0.6.7 section that did not hold. Under "Earlier than on 0.6.6, never later" it
+says a calendar reading "can only read earlier". That holds for the calendar items of
+`fleet.toml`, and not for the span word of the records summary, which counts 3 calendar years:
+0.6.7 began to convert the read time to UTC there and did not say so. Run on 0.6.6, on 0.6.7
+and on this version, `uasw records` and the row of `uasw fleet-records` alike (#180):
+
+- West of UTC: the earliest record at 2024-02-29T19:00-05:00, read at 2027-02-28T19:30-05:00.
+  0.6.6 says "not yet 3 years", as local dates do; 0.6.7 and this version say "covered".
+- East of UTC: the earliest record at 2025-03-01T02:00+05:00, read at
+  2028-02-29T03:00+05:00. 0.6.6 says "not yet 3 years", as local dates do; 0.6.7 and this
+  version say "covered", and "not yet 3 years" again at 06:00 that day.
+
+Tests and CI, no change to the workbench: the time cap of the `check` job is 25 minutes, and
+of the `windows` jobs 30. A comment in `tests/test_local_offset_default.py` said the Windows C
+runtime falls back to UTC when a daylight saving rule is written out; run on Windows 11, it
+does not, and the comment now says what it does (#181, whose test gap stays open).
+
+Known issues, not fixed in this release; each issue gives its figures.
+
+Can read later than the records allow:
+
+- #179 (in 0.6.6 and 0.6.7 too): a service read that sends no `as_of`, and the `/metrics`
+  gauges, which take none, count to the date of the machine the service runs on. With the
+  service in UTC at 21:00 on 2026-08-31, a client at +05:00, where it is 02:00 on 1
+  September, reads an annual inspection due by 2026-08-31 as due in 0 days, serviceable;
+  with `as_of=2026-09-01T02:00:00+05:00`, the plus sign sent as `%2B`, it reads 1 day overdue,
+  unserviceable. `uasw ask` sends its own machine's present.
+- #180 (new in 0.6.7): around a leap day the span word of the records summary, and of each
+  row of the fleet records summary, can say "covered" some hours before local dates allow,
+  for an earliest record on local 29 February west of UTC, or early on local 1 March east of
+  it. The two cases are above. At any offset the word can also go back from "covered" to "not
+  yet 3 years" for part of 29 February, which is early, and is so on 0.6.6 too.
+- #147 (in 0.6.6 and 0.6.7 too): a log whose file name, its extension aside, is already
+  stored for that aircraft is not stored, even when it is another flight. `uasw ingest`
+  says so in one warning and exits 0 (#73); `POST /ingest` answers 409. That flight adds no
+  cycle, and its hours count only as far as a later log's lifetime counter covers them. Two
+  logs of 60 h each, both named `flight.bin`: the 100-hour inspection reads due in 40.0 h,
+  serviceable; with the second renamed and ingested, 20.0 h overdue, unserviceable. Give
+  each log a name of its own.
+- #169 (in 0.6.6 too): a log with no UTC start counts toward no part, so a part can read
+  younger than it may be by that log's flight.
+- #165: a store written before 0.6.7 that holds two live entries where the records allow one
+  reads as it did, in some shapes later than the entries stated last. LIMITS.md gives the
+  repairs.
+- #153: flight no log covers adds no cycle, and counts toward the part fitted
+  when the log before it started, so a cycle limit can read lower, and a part fitted between
+  the two logs younger, than they may be.
+- #87 (in 0.6.6 too): a log refused as damaged stores nothing, so its flight adds no cycle
+  and its hours count only as far as a later log's lifetime counter covers them; the refusal
+  says so.
+
+Can read earlier, more used than the records allow:
+
+- #172 (new in 0.6.7): the evidence pack's line for a part and an item's cue give the most
+  hours a log of unknown flight time allows, without the least; the item's sentence gives
+  both.
+- #162 and #155 can show an aircraft unserviceable that is not: inspection hours
+  filled in automatically do not follow a later change to the time in service before them, and
+  a replaced flight controller's restarted counter is read as the old counter's total of flight
+  no log covers.
+- #154: the evidence pack and the records summary can give the time in service as not known
+  beside a computed board, and count duplicate logs in their totals.
+
+Wording, routes, speed and tests:
+
+- #156: an inspection overdue within its tolerance puts the board at serviceable with deferred
+  defects; the item itself says overdue.
+- #166: after the earliest entry under an old correction of a correction is retracted, that
+  chain cannot be superseded again: two refusals name each other. #167: two ledger refusals
+  give no route, or a route that is itself refused.
+- #170: a component's registration cannot be corrected with `--supersedes` (refused as already
+  registered). Retract it and register the part again; a part already fitted has its install
+  retracted before and fitted again after.
+- #157: the records summary and the evidence pack are slow on a long history, on read routes
+  that need no token, and the time grows faster than the number of logs. The records summary
+  can take minutes for an aircraft whose logs carry a lifetime counter and span years of
+  daily flying. 0.6.7 said about 30 s for three years of daily logs; do not count on that
+  figure.
+- #145: `uasw-census px4-excerpt` prints a refused key raw, so a key holding a newline or a
+  control character breaks its one-line refusal; nothing is written.
+- #128: some damaged PX4 ULogs are refused with a raw Python reason, or none; nothing from them
+  is stored.
+- #117: `serve` and `seed` on a store that holds data run the whole-file check twice before they
+  start (measured for this release: two checks and one journal walk before `serve` answers,
+  none for the twenty read requests after it), and the service runs it under the write lock
+  at every checkpoint it makes.
+- #118: a `seed` refused with 409 folds a sound `-wal` into the file and removes it.
+- #135: no test checks that the time cap of `tests/capped.py` ends the child's own processes
+  under `python -O`. #181: the test that keeps every read of the clock in one place misses a
+  read through an alias or `time.clock_gettime`; none is in the code. Test gaps, not a change
+  in what the workbench does.
+
+Also open: #148, #98, #97, #96, #81, #80, #78, #73 and #56.
 
 ## 0.6.7 (2026-12-05)
 

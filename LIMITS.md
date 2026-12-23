@@ -284,6 +284,15 @@ field-level tables. This file is about what that means for a maintenance tool.
   any 2.x: a release that frames differently fails `tests/test_dataflash_framing.py`.
   `POST /ingest` takes the write token or loopback, so the file is an operator's own or a
   trusted writer's.
+- **Two logs with one file name are one log here.** A flight is stored under its aircraft and
+  its log's file name without the extension. A second log with a name already stored for
+  that aircraft is not stored, even when it is another flight, and nothing compares the two
+  files: `uasw ingest` logs one warning that it is already stored and exits 0, and
+  `POST /ingest` answers 409. That is a late reading, not fixed yet (issue #147): the flight
+  adds no cycle, and its hours count only as far as a later log's lifetime counter covers
+  them. Two logs of 60 h each, both named `flight.bin`, read the 100-hour inspection due in
+  40.0 h, serviceable; with the second renamed and ingested it reads 20.0 h overdue,
+  unserviceable. Give each log a name of its own.
 - **A log over 512 MiB is refused, and a log under it is still read whole by its reader
   (issue #89).** `POST /ingest` and `uasw ingest` refuse a log over the limit (413, the same
   sentence on both) before any reader opens it; `UASW_MAX_LOG_MIB` sets another whole number
@@ -480,7 +489,13 @@ field-level tables. This file is about what that means for a maintenance tool.
   carried the next day's date, and a reading early in the day east of UTC counted to the day
   before. A machine whose zone is UTC reads as before. The service takes its own machine's
   offset: a container as built sets no zone, so it counts in UTC as 0.6.7 did, and a client
-  in another zone sends `as_of` with its own offset, as `uasw ask` does. A machine whose zone
+  in another zone sends `as_of` with its own offset, as `uasw ask` does. A read that sends
+  none is late for a client whose own date is already the day after the server's, and so are
+  the `/metrics` gauges, which take no `as_of` (issue #179, not fixed yet): with the service in
+  UTC at 21:00 on 2026-08-31, a client at +05:00, where it is 02:00 on 1 September, reads an
+  annual inspection due by 2026-08-31 as due in 0 days, serviceable, and with
+  `as_of=2026-09-01T02:00:00+05:00` (the plus sign sent as `%2B`) as 1 day overdue,
+  unserviceable. A machine whose zone
   is set wrong stamps that zone's offset: the bound then reads no later than the UTC count,
   and up to one day earlier. Times are still shown in UTC, and a stamp that only says when
   something was made or recorded (`recorded_utc`, a pack's `generated_utc`, a journal link)
@@ -1418,7 +1433,13 @@ field-level tables. This file is about what that means for a maintenance tool.
   what the autopilot reported; no occurrence report written by a person is held, and the data
   a declaration or authorisation requires is not). Whether an obligation is satisfied is not
   said. The span is from the earliest dated record held to the computation date, against 3
-  calendar years (a computation date of 29 February counts back to 28 February): it says how
+  calendar years (a computation date of 29 February counts back to 28 February), both taken in
+  UTC. Around a leap day that is a late reading, not fixed yet (issue #180): the span can say
+  "covered" some hours before a count on local dates does, for an earliest record on local 29
+  February west of UTC, or early on local 1 March east of it. An earliest record of
+  2024-02-29T19:00-05:00 read at 2027-02-28T19:30-05:00 says "covered", where local dates, and
+  0.6.6, give "not yet 3 years". On 29 February itself the word can go back from "covered" to
+  "not yet 3 years" for part of the day, at any offset, which is early. The span says how
   far back the records reach, never whether a record was ever removed, and an aircraft with no
   dated record has a span that is not known. The regulatory wording is paraphrased from the
   EUR-Lex consolidated text of 1 May 2025 (the wording of point (1)(g) there is the same as in
