@@ -6,19 +6,22 @@
 
 What operators see, late readings before anything else (figures in the entries below):
 
+- Still late, a service read that sends no `as_of`: it counts to the date of the machine the
+  service runs on, so a client whose own date is already the next day reads a calendar item
+  one day late. Send `as_of` with your offset (#179).
+- Late since 0.6.7, which did not say so: around a leap day the records summary can say the
+  records reach back 3 years some hours before a count on local dates allows (#180).
+- Still late, a log whose file name is already stored for its aircraft: it is not stored,
+  even when it is another flight, so that flight is missing from the counts. Give each log a
+  name of its own (#147).
+- Still late, a row written with no `--at` by 0.6.7 or earlier: it holds the UTC time alone.
+  LIMITS.md gives the repair, a correction giving the same instant with its offset.
 - Fixed (#176): with no `--at` or `--as-of`, 0.6.7 took the time now in UTC and lost the
   machine's local date, so a calendar item (an annual inspection, a part's calendar life)
   could read one day late, or a month late for an annual inspection recorded on a month's
   last evening west of UTC. A time left out now carries the machine's own UTC offset, so the
   item counts from the earlier, and to the later, of the machine's local date and the UTC
   date. It reads no later than on 0.6.7, and can read earlier.
-- Still late, a service read that sends no `as_of`: it counts to the date of the machine the
-  service runs on, so a client whose own date is already the next day reads a calendar item
-  one day late. Send `as_of` with your offset (#179).
-- Late since 0.6.7, which did not say so: around a leap day the records summary can say the
-  records reach back 3 years some hours before a count on local dates allows (#180).
-- Still late, a row written with no `--at` by 0.6.7 or earlier: it holds the UTC time alone.
-  LIMITS.md gives the repair, a correction giving the same instant with its offset.
 - On a machine whose zone is UTC, a container as built included, readings are as on 0.6.7.
   `uasw verify` prints the same journal head as before.
 
@@ -97,8 +100,8 @@ Can read later than the records allow:
   when the log before it started, so a cycle limit can read lower, and a part fitted between
   the two logs younger, than they may be.
 - #87 (in 0.6.6 too): a log refused as damaged stores nothing, so its flight adds no cycle
-  and its hours count only as far as a later log's lifetime counter covers them; the refusal
-  says so.
+  and its hours count only as far as a later log's lifetime counter covers them. The refusal
+  says so where the reader names the damage; the refusals of #128, below, do not.
 
 Can read earlier, more used than the records allow:
 
@@ -123,14 +126,15 @@ Wording, routes, speed and tests:
   registered). Retract it and register the part again; a part already fitted has its install
   retracted before and fitted again after.
 - #157: the records summary and the evidence pack are slow on a long history, on read routes
-  that need no token, and the time grows faster than the number of logs. The records summary
-  can take minutes for an aircraft whose logs carry a lifetime counter and span years of
-  daily flying. 0.6.7 said about 30 s for three years of daily logs; do not count on that
-  figure.
+  that need no token, and the time grows faster than the number of logs. Run for this release
+  on Windows 11 with Python 3.12 and little else running, for one aircraft whose daily logs
+  carry a lifetime counter: each took about 4 s with 200 logs and about 19 s with 400, and
+  the records summary took 816 s with 1095. 0.6.7 said about 30 s for three years of daily
+  logs; do not count on that figure.
 - #145: `uasw-census px4-excerpt` prints a refused key raw, so a key holding a newline or a
   control character breaks its one-line refusal; nothing is written.
-- #128: some damaged PX4 ULogs are refused with a raw Python reason, or none; nothing from them
-  is stored.
+- #128: some damaged PX4 ULogs are refused with a raw Python reason, or none, and with no
+  word that the flight is left out of the counts (#87); nothing from them is stored.
 - #117: `serve` and `seed` on a store that holds data run the whole-file check twice before they
   start (measured for this release: two checks and one journal walk before `serve` answers,
   none for the twenty read requests after it), and the service runs it under the write lock
