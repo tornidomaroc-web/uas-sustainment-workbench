@@ -483,19 +483,29 @@ field-level tables. This file is about what that means for a maintenance tool.
   computation date, `as_of`, and the time of an install checked against a calendar life); a
   time with no offset is UTC, so its two dates are one. A time left out is the present of
   the machine the command runs on, with that machine's UTC offset at that instant (#176): an
-  entry recorded with no `--at`, a reading with no `--as-of`, and a service read with no
-  `as_of`. Its date as given is then the machine's local date, and the bound takes it. 0.6.7
+  entry recorded with no `--at` and a reading with no `--as-of`. Its date as given is then
+  the machine's local date, and the bound takes it. 0.6.7
   and earlier took the time now in UTC, so an entry made late in the evening west of UTC
   carried the next day's date, and a reading early in the day east of UTC counted to the day
-  before. A machine whose zone is UTC reads as before. The service takes its own machine's
-  offset: a container as built sets no zone, so it counts in UTC as 0.6.7 did, and a client
-  in another zone sends `as_of` with its own offset, as `uasw ask` does. A read that sends
-  none is late for a client whose own date is already the day after the server's, and so are
-  the `/metrics` gauges, which take no `as_of` (issue #179, not fixed yet): with the service in
-  UTC at 21:00 on 2026-08-31, a client at +05:00, where it is 02:00 on 1 September, reads an
-  annual inspection due by 2026-08-31 as due in 0 days, serviceable, and with
-  `as_of=2026-09-01T02:00:00+05:00` (the plus sign sent as `%2B`) as 1 day overdue,
-  unserviceable. A machine whose zone
+  before. A machine whose zone is UTC reads as before. A read of the service has no
+  machine of its reader's to ask: a client sends `as_of` with its own offset, as `uasw ask`
+  does, and is counted to the later of its date as given and its UTC date. A read that sends
+  none (`/aircraft`, `/aircraft/{key}`, `/aircraft/{key}/due`, `/fleet/due`,
+  `/aircraft/{key}/evidence` and its `.html`) is the present instant written at UTC+14:00,
+  the latest local date anywhere, whatever zone the service's machine is in, and so are the
+  `/metrics` gauges, which take no `as_of` (issue #179): no reader's own date is later than
+  the date counted to. The answer's `UASW-Counted-To` header, the item's sentence and the
+  `uasw_calendar_counted_to` series name that date. The cost is a reading that can be early:
+  the date at UTC+14:00 changes at 10:00 UTC, so from then until the reader's own midnight
+  the reading is one day earlier than the reader's own date gives, which is 14 hours a day
+  for a reader in UTC and every hour for a reader at -10:00 or west of it, and it is two
+  days earlier for one hour a day at -11:00 and two at -12:00. 0.6.8 and earlier counted
+  such a read to the date of the service's machine: with the service in UTC at 21:00 on
+  2026-08-31, a client at +05:00, where it is 02:00 on 1 September, read an annual
+  inspection due by 2026-08-31 as due in 0 days, serviceable; it now reads 1 day overdue,
+  unserviceable, as it does with `as_of=2026-09-01T02:00:00+05:00` (the plus sign sent as
+  `%2B`). The records summaries, the grounded-flights routes and `uasw export-static` still
+  take the present of the service's or the command's own machine. A machine whose zone
   is set wrong stamps that zone's offset: the bound then reads no later than the UTC count,
   and up to one day earlier. Times are still shown in UTC, and a stamp that only says when
   something was made or recorded (`recorded_utc`, a pack's `generated_utc`, a journal link)
@@ -1109,8 +1119,9 @@ field-level tables. This file is about what that means for a maintenance tool.
   process refused meanwhile is told that the lock was held, by a write or by a checkpoint
   waiting for a read of an older state, since it cannot tell the two apart.
   Damage to the `-wal` or `-shm` side files is not looked for. `/metrics` gauges describe the
-  state the service read after its last write or ingest; a commit from outside is in them
-  from the service's next write on.
+  state the service read after its last write or ingest, or at the scrape that found the
+  date their calendar items are counted to changed (#179, once a day, at 10:00 UTC); a
+  commit from outside is in them from the service's next write, or that scrape, on.
 - **A store file damaged at rest is refused by every command that writes, and by
   `uasw verify`.** A write's own reads touch only some pages, so 0.6.2's `uasw record` wrote
   and exited 0 on a seeded store whose `flights` pages were overwritten while no process held

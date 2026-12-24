@@ -121,10 +121,13 @@ after it, listed under Unreleased in [CHANGELOG.md](CHANGELOG.md). A clone gives
 **Known issues.** The 0.6.8 section of [CHANGELOG.md](CHANGELOG.md) lists the open issues
 this release knows of. Seven can read later than the records allow:
 
-- A service read that sends no `as_of`, and the `/metrics` gauges, count to the date of the
-  machine the service runs on. A client whose own date is already the next day reads a
-  calendar item one day late, so an inspection that is overdue can read due today and the
-  aircraft serviceable. Send `as_of` with your offset; the gauges take none (#179).
+- On 0.6.8, a service read that sends no `as_of`, and the `/metrics` gauges, count to the
+  date of the machine the service runs on. A client whose own date is already the next day
+  reads a calendar item one day late, so an inspection that is overdue can read due today
+  and the aircraft serviceable. There, send `as_of` with your offset; the gauges take none
+  (#179). Main counts both to the date at UTC+14:00, the latest local date anywhere, which
+  reads up to two days early in place of one day late (Unreleased in
+  [CHANGELOG.md](CHANGELOG.md)).
 - Around a leap day the records summary, and each row of the fleet records summary, can say
   the records reach back 3 years ("covered") some hours before a count on local dates does.
   Do not rely on "covered" read on 28 or 29 February, local date; read it again on 1 March
@@ -236,8 +239,9 @@ with a synthetic fleet of seven aircraft plus the two real showcase aircraft. `/
 auto-generated API reference; `/aircraft`, `/aircraft/{key}/flights` and
 `/aircraft/{key}/reconcile` return the records and findings; `/aircraft/{key}/due` is the due
 list with the board state and its reasons, computed at `?as_of=`, or, with none sent, at the
-present of the machine the service runs on, in that machine's zone and not the client's
-(#179); `/aircraft` takes the same `?as_of=`. Both, and `/fleet/due`, take `?cues=true`,
+present counted to the date at UTC+14:00, the latest local date anywhere, so that no
+reader's own date is later; the answer's `UASW-Counted-To` header names that date, and the
+reading can be up to two days early (#179). `/aircraft` takes the same `?as_of=`. Both, and `/fleet/due`, take `?cues=true`,
 which adds a short cue beside every sentence: at most 40 characters, built from the same fields by one grammar in
 [`life/cue.py`](src/uas_workbench/life/cue.py) ("BAT-04A reached 300-cycle limit",
 "BAT-04B past calendar limit 2026-08-31", "100 h insp 3.6 h overdue, in tolerance", "100 h insp: time in service not known", "AOG

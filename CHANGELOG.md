@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+What operators see change:
+
+- A service read that sends no `as_of`, and the `/metrics` gauges, count calendar items to
+  the date at UTC+14:00, the latest local date anywhere, so that no reader's own date is
+  later than the date counted to, whatever zone the service and the reader are in (#179).
+  0.6.8 counted them to the date of the machine the service runs on, one day late for a
+  client whose own date was already the next day. The answer's `UASW-Counted-To` header, the
+  item's sentence and the `uasw_calendar_counted_to` series name the date. A read that sends
+  `as_of` is answered as on 0.6.8, and so is every `uasw` command.
+
+Earlier than on 0.6.8, never later:
+
+- #179: with no `as_of`, `/aircraft`, `/aircraft/{key}`, `/aircraft/{key}/due`, `/fleet/due`,
+  `/aircraft/{key}/evidence` and `/aircraft/{key}/evidence.html` took the present of the
+  machine the service runs on, and so did the gauges `uasw_aircraft_by_status` and
+  `uasw_due_items`. They now take the same instant written at UTC+14:00, and the #174 bound
+  counts to its date. Measured, the service its own process on a machine in UTC, the clock
+  fixed at 21:00 UTC on 2026-08-31, where a client at +05:00 has 02:00 on 1 September: an
+  annual inspection and a battery pack's calendar life due by 2026-08-31 read due in 0 days,
+  serviceable; they now read 1 day overdue, unserviceable, on the six routes and in the
+  gauges, as they do with `as_of=2026-09-01T02:00:00+05:00`. The due-soon threshold moves
+  the same way. On a machine at -05:00, +05:00 or +14:00 the reading is the same as on the
+  machine in UTC: the service's own zone no longer enters it.
+- The cost: the date at UTC+14:00 changes at 10:00 UTC, so a reading with no `as_of` is one
+  day earlier than the reader's own date gives from 10:00 UTC until the reader's own
+  midnight. For a reader in UTC that is 14 hours of every day; for a reader at -10:00 or
+  west of it, every hour; and for one hour a day at -11:00, two at -12:00, it is two days
+  earlier. Measured as above at 10:00 UTC on 2026-08-31, the items due by 2026-08-31 read 1
+  day overdue, unserviceable, where 0.6.8 on a machine in UTC read due in 0 days,
+  serviceable, and where every reader west of +14:00 still has 31 August. A reader who
+  sends `as_of` with their own offset is counted to the later of their date as given and
+  its UTC date, as on 0.6.8; `uasw ask` sends it.
+- The gauges were computed when the service started and after each write, never because
+  time passed: an item that fell due while the service ran was not in them until the next
+  write, on every machine. A scrape now computes them again once the date they are counted
+  to has changed, which reads the store once a day; if the store cannot be read then, that
+  scrape is answered 503 with the reason, as every route that reads the store is.
+- Not changed: an answer to a read that sends `as_of`; the records summaries and the
+  grounded-flights routes, which count no calendar item to a date nobody sent;
+  `uasw export-static`, whose page states the time it was computed at, and every other
+  `uasw` command, which count to their own machine's date (#176). No row is rewritten, and
+  `uasw verify` prints the same journal head as before.
+
 ## 0.6.8 (2026-12-24)
 
 What operators see, late readings before anything else (figures in the entries below):
