@@ -52,6 +52,7 @@ DST = "AAA5BBB" if sys.platform == "win32" else "AAA5BBB,M3.2.0,M11.1.0"
 ANNUAL = "the annual inspection of aircraft X-1"
 FROM_LOCAL = ", counted from its date as entered, 2025-08-31, the earlier of that and its UTC date, 2025-09-01"  # noqa: E501
 TO_LOCAL = ", counted to the computation date as given, 2026-09-01, the later of that and its UTC date, 2026-08-31"  # noqa: E501
+TO_LATEST = ", counted to 2026-09-01, the latest local date anywhere (UTC+14:00) as no as_of was sent, the later of that and its UTC date, 2026-08-31"  # noqa: E501
 NOT_FITTED = "a life-limited part that has reached its life limit is replaced, not fitted again"
 
 
@@ -390,12 +391,15 @@ def get(base: str, path: str) -> Any:
         return json.loads(r.read().decode("utf-8"))
 
 
-def test_a_service_read_with_no_as_of_counts_to_the_server_s_local_date(served_east: str) -> None:
+def test_a_service_read_with_no_as_of_counts_to_the_latest_local_date(served_east: str) -> None:
+    """Until issue #179 this read counted to the server's own local date and said "the
+    computation date as given". It now counts to the date at UTC+14:00, here the same date,
+    2026-09-01, and the sentence says which date that is and why."""
     due = get(served_east, "/aircraft/X-1/due")
     assert due["as_of"] == "2026-08-31T21:00:00Z"
     (annual,) = [i for i in due["items"] if i["subject"] == "the annual inspection"]
     assert (annual["state"], annual["remaining"]) == ("overdue", -1.0)
-    assert annual["message"] == f"{ANNUAL} was due by 2026-08-31 and is 1 day overdue{TO_LOCAL}"
+    assert annual["message"] == f"{ANNUAL} was due by 2026-08-31 and is 1 day overdue{TO_LATEST}"
     assert due["status"] == "unserviceable"
     assert get(served_east, "/aircraft/X-1")["status"] == "unserviceable"
     assert [a["status"] for a in get(served_east, "/aircraft")] == ["unserviceable"]

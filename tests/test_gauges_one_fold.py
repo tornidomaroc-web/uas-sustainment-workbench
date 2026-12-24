@@ -187,7 +187,8 @@ def afresh(path: str) -> dict[str, str]:
         for aircraft in store.aircraft():
             result, _ = reconcile_view(store, aircraft, CONFIG)
             kinds.update(f.kind for f in result.findings)
-            due, state, _ = due_view(store, aircraft, CONFIG, FROZEN)
+            # at the gauges' own time: the frozen instant written at UTC+14:00 (issue #179)
+            due, state, _ = due_view(store, aircraft, CONFIG, clock.latest())
             statuses[state.status if is_known(state.status) else "unknown"] += 1
             states.update(i.state for i in due.items)
         out = {"uasw_flights_stored": float(store.flight_count())}
