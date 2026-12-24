@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.6.8 (2026-12-23)
+## 0.6.8 (2026-12-24)
 
 What operators see, late readings before anything else (figures in the entries below):
 
