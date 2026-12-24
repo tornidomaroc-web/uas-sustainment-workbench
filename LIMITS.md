@@ -1442,8 +1442,11 @@ field-level tables. This file is about what that means for a maintenance tool.
   29 February, local date: read the summary again on 1 March, local date. Run on this
   version, the record above reads "covered" at 2027-03-01T00:00-05:00, as local dates do. An
   earliest record of 2025-03-01T02:00+05:00 reads "covered" at 2028-02-29T03:00+05:00, which
-  is late, "not yet 3 years" at 2028-03-01T00:00+05:00, which is early, and "covered" at
-  2028-03-01T05:00+05:00. On 29 February in UTC the word can go back from "covered" to
+  is late, "not yet 3 years" at 2028-03-01T00:00+05:00, which is early, and "covered" from
+  2028-03-01T02:00+05:00. So on 1 March "covered" is not late in these runs, nor in runs of
+  that shape at -11:00 and +14:00, on `uasw records` and the row of `uasw fleet-records`, and
+  "not yet 3 years" can still be early there for part of the day (until 13:00 for an earliest
+  record of 2025-03-01T13:00+14:00). On 29 February in UTC the word can go back from "covered" to
   "not yet 3 years" for part of the day, at any offset, which is early. The span says how
   far back the records reach, never whether a record was ever removed, and an aircraft with no
   dated record has a span that is not known. The regulatory wording is paraphrased from the

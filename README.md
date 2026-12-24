@@ -126,7 +126,8 @@ this release knows of. Seven can read later than the records allow:
   calendar item one day late, so an inspection that is overdue can read due today and the
   aircraft serviceable. Send `as_of` with your offset; the gauges take none (#179).
 - Around a leap day the records summary, and each row of the fleet records summary, can say
-  the records reach back 3 years ("covered") some hours before a count on local dates does
+  the records reach back 3 years ("covered") some hours before a count on local dates does.
+  Do not rely on "covered" read on 28 or 29 February, local date; read it again on 1 March
   (#180).
 - A log whose file name, its extension aside, is already stored for that aircraft is not
   stored, even when it is another flight, and `uasw ingest` says so in one warning and exits
