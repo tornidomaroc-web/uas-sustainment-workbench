@@ -14,9 +14,9 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Protocol
 
 from fastapi import (
     Depends,
@@ -48,11 +48,12 @@ from uas_workbench.life.cue import item_cue, reason_cues, status_cue
 from uas_workbench.life.engine import counted
 from uas_workbench.life.grounded import KIND as GROUNDED_KIND
 from uas_workbench.life.grounded import GroundedFlight, GroundedFlights, grounded_flights
-from uas_workbench.life.model import in_utc
+from uas_workbench.life.model import counted_to, in_utc
 
 from .limits import FORM_ALLOWANCE, max_log_mib, too_large
 from .observability import (
     AIRCRAFT_BY_STATUS,
+    CALENDAR_COUNTED_TO,
     DUE_ITEMS,
     FINDINGS,
     FLIGHTS_STORED,
@@ -460,17 +461,27 @@ def due_cued(due: DueList, state: Board, out: DueOut) -> DueCueOut:
 
 
 def aircraft_view(
-    store: Store, aircraft: Aircraft, config: FleetConfig, as_of: datetime | None = None
+    store: Store,
+    aircraft: Aircraft,
+    config: FleetConfig,
+    as_of: datetime | None = None,
+    unsent: datetime | None = None,
 ) -> AircraftOut:
-    """One line of the board at `as_of` (default: now): state, reasons, counts."""
-    return _aircraft_views(store, aircraft, config, as_of)[0]
+    """One line of the board at `as_of` (default: now): state, reasons, counts. With no
+    `as_of`, every stored flight counts, and the due list is computed at `unsent` (default:
+    this machine's present)."""
+    return _aircraft_views(store, aircraft, config, as_of, unsent)[0]
 
 
 def aircraft_cued(
-    store: Store, aircraft: Aircraft, config: FleetConfig, as_of: datetime | None = None
+    store: Store,
+    aircraft: Aircraft,
+    config: FleetConfig,
+    as_of: datetime | None = None,
+    unsent: datetime | None = None,
 ) -> AircraftCueOut:
     """The board line with the state and each reason cued."""
-    row, due, state = _aircraft_views(store, aircraft, config, as_of)
+    row, due, state = _aircraft_views(store, aircraft, config, as_of, unsent)
     return AircraftCueOut(
         **row.model_dump(),
         status_cue=status_cue(state.status),
@@ -479,11 +490,15 @@ def aircraft_cued(
 
 
 def _aircraft_views(
-    store: Store, aircraft: Aircraft, config: FleetConfig, as_of: datetime | None = None
+    store: Store,
+    aircraft: Aircraft,
+    config: FleetConfig,
+    as_of: datetime | None = None,
+    unsent: datetime | None = None,
 ) -> tuple[AircraftOut, DueList, Board]:
     records = flights_until(store.flights(aircraft.key), as_of)
     result, _ = reconcile_view(store, aircraft, config, as_of)
-    due_list_, state, due = due_view(store, aircraft, config, as_of)
+    due_list_, state, due = due_view(store, aircraft, config, as_of or unsent)
     return _aircraft_row(aircraft, records, result, state, due), due_list_, state
 
 
@@ -669,6 +684,10 @@ def fleet_grounded(
 
 
 NOT_KNOWN = float("nan")  # a gauge that cannot be computed, never 0
+LATEST_OFFSET = "+14:00"  # the offset clock.latest writes the present at, as a label shows it
+# The date the gauges' calendar items were last counted to (issue #179); None before the
+# first refresh. Set with the gauges, under `_REFRESHING`.
+_counted: date | None = None
 # Held by one refresh of the gauges at a time, from before it reads the store until its last
 # gauge is set, so the refreshes set the gauges in the order they read the store.
 _REFRESHING = threading.Lock()
@@ -685,9 +704,15 @@ def refresh_gauges(store: Store, config: FleetConfig) -> None:
     read at its own "now", which read and folded the ledger twice per aircraft after every
     write. The snapshot takes no write lock. One refresh runs at a time (`_REFRESHING`): two
     writes answered at once each refresh after their commit, and the one that read the store
-    first set its gauges last, so the older state's stood."""
+    first set its gauges last, so the older state's stood.
+
+    A scraper sends no `as_of`, so the calendar items are counted to the latest local date
+    anywhere (clock.latest, issue #179): late for no reader, whatever zone this machine is in.
+    `uasw_calendar_counted_to` names that date, and `gauges_counted_to` gives it, so that a
+    scrape can compute the gauges again once the date has changed."""
+    global _counted
     with _REFRESHING, store.snapshot():
-        at = clock.now()
+        at = clock.latest()
         FLIGHTS_STORED.set(store.flight_count())
         kinds: Counter[str] = Counter()
         statuses: Counter[str] = Counter()
@@ -716,6 +741,11 @@ def refresh_gauges(store: Store, config: FleetConfig) -> None:
         for state_name in DUE_ORDER:
             count = states.get(state_name, 0) if due_known else NOT_KNOWN
             DUE_ITEMS.labels(state=state_name).set(count)
+        day = counted_to(at)
+        CALENDAR_COUNTED_TO.labels(date=day.isoformat(), utc_offset=LATEST_OFFSET).set(1)
+        if _counted is not None and _counted != day:  # one sample: the date before it goes
+            CALENDAR_COUNTED_TO.remove(_counted.isoformat(), LATEST_OFFSET)
+        _counted = day
     for problem in problems.values():
         logger.warning(
             "stored record cannot be read",
@@ -728,6 +758,33 @@ def refresh_gauges(store: Store, config: FleetConfig) -> None:
         )
 
 
+def gauges_counted_to() -> date | None:
+    """The date the gauges' calendar items were last counted to; None before any refresh."""
+    return _counted
+
+
+# The header of an answer whose calendar items were counted to a date its reader did not send.
+COUNTED_TO = "UASW-Counted-To"
+
+
+class Headers(Protocol):
+    """Where a header is set: a response's headers, or a dict for a response built later."""
+
+    def __setitem__(self, key: str, value: str) -> None: ...
+
+
+def counted_to_header(at: datetime) -> str:
+    """What an answer computed at `at`, the present written at the latest local date anywhere
+    (clock.latest), says in its UASW-Counted-To header (issue #179): the date, the offset it
+    is the date at, the instant, why, what it costs and how to count to a date of one's own."""
+    return (
+        f"calendar items are counted to {counted_to(at)}, the date at UTC+14:00 (the latest "
+        f"local date anywhere) at {in_utc(at):%Y-%m-%dT%H:%M:%SZ}, because no as_of was sent; "
+        "no reader's own date is later, and a reading can be up to two days early. Send as_of "
+        "with your UTC offset to count to the later of your date as given and its UTC date."
+    )
+
+
 # ---- the application -------------------------------------------------------------------
 
 READERS = {".ulg": read_ulog, ".bin": read_dataflash}
@@ -738,8 +795,10 @@ AsOf = Annotated[
     Query(
         description="Compute at this time instead of now. A time with an offset keeps it and "
         "one with none is UTC; a calendar item counts to the later of its date as given and its "
-        "UTC date. Left out, now with this server machine's UTC offset (issue #176): a client in "
-        "another zone sends its own offset."
+        "UTC date. Left out, now, counted to the date at UTC+14:00, the latest local date "
+        "anywhere, so that no reader's own date is later (issue #179): a reading can be up to "
+        "two days early, and the answer's UASW-Counted-To header names the date. Send your own "
+        "offset to count to the later of your date as given and its UTC date."
     ),
 ]
 Cues = Annotated[
@@ -959,6 +1018,17 @@ def create_app(
         )
         return response
 
+    def _at(as_of: datetime | None, headers: Headers) -> datetime:
+        """The time a read that counts calendar items is computed at: `as_of` as it was sent,
+        and the answer is as before; with none sent, the present written at the latest local
+        date anywhere (clock.latest, issue #179), and the answer's header says so."""
+        sent = _utc(as_of)
+        if sent is not None:
+            return sent
+        at = clock.latest()
+        headers[COUNTED_TO] = counted_to_header(at)
+        return at
+
     def _aircraft_or_404(key: str) -> Aircraft:
         aircraft = store.get_aircraft(key)
         if aircraft is None:
@@ -985,15 +1055,21 @@ def create_app(
         return body
 
     @app.get("/aircraft", tags=["fleet"], response_model=list[AircraftCueOut | AircraftOut])
-    def list_aircraft(as_of: AsOf = None, cues: Cues = False) -> list[AircraftOut]:
+    def list_aircraft(
+        response: Response, as_of: AsOf = None, cues: Cues = False
+    ) -> list[AircraftOut]:
         """The board: every aircraft with its state and reasons, now or at `as_of`."""
         view = aircraft_cued if cues else aircraft_view
-        return [view(store, a, cfg, _utc(as_of)) for a in store.aircraft()]
+        at = _at(as_of, response.headers)
+        return [view(store, a, cfg, _utc(as_of), at) for a in store.aircraft()]
 
     @app.get("/aircraft/{key}", tags=["fleet"], response_model=AircraftCueOut | AircraftOut)
-    def get_aircraft(key: str, as_of: AsOf = None, cues: Cues = False) -> AircraftOut:
+    def get_aircraft(
+        key: str, response: Response, as_of: AsOf = None, cues: Cues = False
+    ) -> AircraftOut:
         view = aircraft_cued if cues else aircraft_view
-        return view(store, _aircraft_or_404(key), cfg, _utc(as_of))
+        aircraft = _aircraft_or_404(key)
+        return view(store, aircraft, cfg, _utc(as_of), _at(as_of, response.headers))
 
     @app.get("/aircraft/{key}/flights", tags=["flights"], response_model=list[FlightOut])
     def list_flights(key: str) -> list[FlightOut]:
@@ -1009,17 +1085,21 @@ def create_app(
         return [f for a in store.aircraft() for f in reconcile_view(store, a, cfg)[1].findings]
 
     @app.get("/aircraft/{key}/due", tags=["life"], response_model=DueCueOut | DueOut)
-    def aircraft_due(key: str, as_of: AsOf = None, cues: Cues = False) -> DueOut:
+    def aircraft_due(
+        key: str, response: Response, as_of: AsOf = None, cues: Cues = False
+    ) -> DueOut:
         """Component life and inspection due list, and the board state with its reasons."""
-        due, state, out = due_view(store, _aircraft_or_404(key), cfg, _utc(as_of))
+        aircraft = _aircraft_or_404(key)
+        due, state, out = due_view(store, aircraft, cfg, _at(as_of, response.headers))
         return due_cued(due, state, out) if cues else out
 
     @app.get("/fleet/due", tags=["life"], response_model=list[DueItemCueOut | DueItemOut])
-    def fleet_due_items(as_of: AsOf = None, cues: Cues = False) -> Sequence[DueItemOut]:
+    def fleet_due_items(
+        response: Response, as_of: AsOf = None, cues: Cues = False
+    ) -> Sequence[DueItemOut]:
         """What a maintenance lead asks first: everything due soon or overdue, worst first."""
-        return (
-            fleet_due_cued(store, cfg, _utc(as_of)) if cues else fleet_due(store, cfg, _utc(as_of))
-        )
+        at = _at(as_of, response.headers)
+        return fleet_due_cued(store, cfg, at) if cues else fleet_due(store, cfg, at)
 
     @app.get("/aircraft/{key}/grounded-flights", tags=["life"], response_model=GroundedFlightsOut)
     def aircraft_grounded_flights(
@@ -1036,7 +1116,7 @@ def create_app(
         """Every such flight across the fleet, in the order the logs started."""
         return fleet_grounded(store, cfg, _utc(as_of), cues)
 
-    def _pack(key: str, as_of: datetime | None) -> dict[str, Any]:
+    def _pack(key: str, as_of: datetime | None, headers: Headers) -> dict[str, Any]:
         from uas_workbench.evidence import build_pack  # the pack builds on this module's views
 
         aircraft = _aircraft_or_404(key)
@@ -1044,22 +1124,23 @@ def create_app(
             store,
             aircraft.key,
             cfg,
-            as_of=_utc(as_of) or clock.now(),
+            as_of=_at(as_of, headers),
             commit=os.environ.get("UASW_COMMIT") or None,
         )
 
     @app.get("/aircraft/{key}/evidence", tags=["evidence"])
-    def evidence_json(key: str, as_of: AsOf = None) -> dict[str, Any]:
+    def evidence_json(key: str, response: Response, as_of: AsOf = None) -> dict[str, Any]:
         """Draft evidence pack for OSO #03 as data: it shows no compliance, claims no
         robustness level and certifies nothing; every value comes from the records."""
-        return _pack(key, as_of)
+        return _pack(key, as_of, response.headers)
 
     @app.get("/aircraft/{key}/evidence.html", tags=["evidence"], response_class=HTMLResponse)
     def evidence_html(key: str, as_of: AsOf = None) -> HTMLResponse:
         """The same pack as one self-contained HTML document, printable to PDF."""
         from uas_workbench.evidence import render_html
 
-        return HTMLResponse(render_html(_pack(key, as_of)))
+        headers: dict[str, str] = {}  # the header of a read with no as_of, when it has one
+        return HTMLResponse(render_html(_pack(key, as_of, headers)), headers=headers)
 
     def _records(key: str, as_of: datetime | None) -> dict[str, Any]:
         from uas_workbench.evidence import build_records
@@ -1279,6 +1360,13 @@ def create_app(
 
     @app.get("/metrics", tags=["service"], response_class=PlainTextResponse)
     def metrics() -> Response:
+        # The gauges are computed after a write, and again here once the date their calendar
+        # items are counted to has changed (issue #179): an item that falls due while the
+        # service runs was not in them until the next write. One fold of the store a day; a
+        # store that cannot be read then answers 503, as on every route that reads it. A
+        # comment, not a docstring: the OpenAPI document stays as it was.
+        if counted_to(clock.latest()) != gauges_counted_to():
+            refresh_gauges(store, cfg)
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
     return app
