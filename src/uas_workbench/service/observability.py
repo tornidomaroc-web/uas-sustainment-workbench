@@ -76,3 +76,13 @@ AIRCRAFT_BY_STATUS = Gauge(
 DUE_ITEMS = Gauge(
     "uasw_due_items", "Life and inspection items across the fleet, by state", ["state"]
 )
+# A scraper sends no as_of and reads no header, so the date is a series of its own (issue
+# #179): one sample, 1, whose labels are the date and the offset it is the date at.
+CALENDAR_COUNTED_TO = Gauge(
+    "uasw_calendar_counted_to",
+    "The date the calendar items behind uasw_aircraft_by_status and uasw_due_items are "
+    "counted to: the date at UTC+14:00, the latest local date anywhere, when they were last "
+    "computed, so that no reader's own date is later. They are computed again on a scrape "
+    "once that date has changed.",
+    ["date", "utc_offset"],
+)

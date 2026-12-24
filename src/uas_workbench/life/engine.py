@@ -48,6 +48,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
+from uas_workbench import clock
 from uas_workbench.flight.reconcile import FLUSH_INTERVAL_S, reconcile
 from uas_workbench.flight.record import FlightRecord, Maybe, Unknown, is_known
 
@@ -356,10 +357,17 @@ def counted_from_clause(start: datetime) -> str:
 
 def counted_to_clause(as_of: datetime) -> str:
     """What an item counted to the computation date as given says, when that date is later
-    than its UTC date, so the item reads one day earlier than in UTC (issue #174)."""
+    than its UTC date, so the item reads one day earlier than in UTC (issue #174). A time
+    nobody sent, written at the latest local date anywhere (clock.latest, issue #179), says
+    that instead."""
     utc = in_utc(as_of).date()
     if as_of.date() <= utc:
         return ""
+    if isinstance(as_of.tzinfo, clock.Latest):
+        return (
+            f", counted to {as_of.date()}, the latest local date anywhere (UTC+14:00) as no "
+            f"as_of was sent, the later of that and its UTC date, {utc}"
+        )
     return (
         f", counted to the computation date as given, {as_of.date()}, the later of that and "
         f"its UTC date, {utc}"
