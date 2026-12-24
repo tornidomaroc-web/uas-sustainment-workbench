@@ -121,7 +121,7 @@ RELEASED_CUES = {
     "0.6.5 (2026-10-27)": 0,
     "0.6.6 (2026-10-27)": 0,
     "0.6.7 (2026-12-05)": 0,
-    "0.6.8 (2026-12-23)": 0,
+    "0.6.8 (2026-12-24)": 0,
 }
 # A checked section's whole quotation of a cue the code no longer gives, kept on purpose to say
 # what changed: section heading -> the quoted cues. None today.
