@@ -122,7 +122,7 @@ after it, listed under Unreleased in [CHANGELOG.md](CHANGELOG.md). A clone gives
 this release knows of. Seven can read later than the records allow:
 
 - On 0.6.8, a service read that sends no `as_of`, and the `/metrics` gauges, count to the
-  date of the machine the service runs on. A client whose own date is already the next day
+  later of the date of the machine the service runs on and its UTC date. A client whose own date is already the next day
   reads a calendar item one day late, so an inspection that is overdue can read due today
   and the aircraft serviceable. There, send `as_of` with your offset; the gauges take none
   (#179). Main counts both to the date at UTC+14:00, the latest local date anywhere, which
