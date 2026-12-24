@@ -78,6 +78,14 @@ AS_OF_DESCRIPTION = (
     "answer's UASW-Counted-To header names the date. Send your own offset to count to the "
     "later of your date as given and its UTC date."
 )
+# The routes that count no calendar item to a time nobody sent keep the description 0.6.8
+# gave: a read of one with no `as_of` is not counted to UTC+14:00 and carries no header.
+AS_OF_CUT_DESCRIPTION = (
+    "Compute at this time instead of now. A time with an offset keeps it and one with none is "
+    "UTC; a calendar item counts to the later of its date as given and its UTC date. Left out, "
+    "now with this server machine's UTC offset (issue #176): a client in another zone sends "
+    "its own offset."
+)
 COUNTED_HELP = (
     "# HELP uasw_calendar_counted_to The date the calendar items behind "
     "uasw_aircraft_by_status and uasw_due_items are counted to: the date at UTC+14:00, the "
@@ -683,7 +691,8 @@ def test_every_answer_counted_to_a_date_nobody_sent_names_it(
     august: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The header is on every GET route that counts a calendar item, when no `as_of` is sent,
-    and on no other answer; the OpenAPI document says what a read with none counts to."""
+    and on no other answer; the OpenAPI document says what a read with none counts to, on
+    those routes only: a route that sends no header does not say it sends one."""
     monkeypatch.setattr(clock, "_instant", lambda: datetime(2026, 8, 31, 21, tzinfo=UTC))
     store = Store(str(august / "fleet.sqlite"), reads_only=True)
     api = TestClient(create_app(store, write_token=None), client=("127.0.0.1", 50000))
@@ -695,12 +704,16 @@ def test_every_answer_counted_to_a_date_nobody_sent_names_it(
     }
     assert with_as_of == COUNTED_ROUTES | NOT_COUNTED_ROUTES
     described = {
-        p["description"]
+        path: p["description"]
         for path in with_as_of
         for p in paths[path]["get"]["parameters"]
         if p["name"] == "as_of"
     }
-    assert described == {AS_OF_DESCRIPTION}
+    assert described == {
+        **dict.fromkeys(COUNTED_ROUTES, AS_OF_DESCRIPTION),
+        **dict.fromkeys(NOT_COUNTED_ROUTES, AS_OF_CUT_DESCRIPTION),
+    }
+    assert "UTC+14:00" not in AS_OF_CUT_DESCRIPTION and HEADER not in AS_OF_CUT_DESCRIPTION
     header = counted("2026-09-01", "2026-08-31T21:00:00Z")
     mine = sent("2026-09-01T02:00:00+05:00")
     for path in sorted(paths):

@@ -801,6 +801,19 @@ AsOf = Annotated[
         "offset to count to the later of your date as given and its UTC date."
     ),
 ]
+# The same parameter on the routes that count no calendar item to a time nobody sent: the
+# grounded-flights routes and the records summaries. A read of one with no `as_of` takes this
+# machine's present, as on 0.6.8, and its answer carries no UASW-Counted-To header, so their
+# description is the one 0.6.8 gave, word for word, and does not promise either.
+AsOfCut = Annotated[
+    datetime | None,
+    Query(
+        description="Compute at this time instead of now. A time with an offset keeps it and "
+        "one with none is UTC; a calendar item counts to the later of its date as given and its "
+        "UTC date. Left out, now with this server machine's UTC offset (issue #176): a client in "
+        "another zone sends its own offset."
+    ),
+]
 Cues = Annotated[
     bool,
     Query(
@@ -1103,7 +1116,7 @@ def create_app(
 
     @app.get("/aircraft/{key}/grounded-flights", tags=["life"], response_model=GroundedFlightsOut)
     def aircraft_grounded_flights(
-        key: str, as_of: AsOf = None, cues: Cues = False
+        key: str, as_of: AsOfCut = None, cues: Cues = False
     ) -> GroundedFlightsOut:
         """Logged flights that started while the records show the aircraft unserviceable, in
         maintenance or AOG, each judged on the board at its own log's start; and the logs not
@@ -1112,7 +1125,7 @@ def create_app(
         return grounded_view(store, _aircraft_or_404(key), cfg, _utc(as_of), cues)[1]
 
     @app.get("/fleet/grounded-flights", tags=["life"], response_model=FleetGroundedOut)
-    def fleet_grounded_flights(as_of: AsOf = None, cues: Cues = False) -> FleetGroundedOut:
+    def fleet_grounded_flights(as_of: AsOfCut = None, cues: Cues = False) -> FleetGroundedOut:
         """Every such flight across the fleet, in the order the logs started."""
         return fleet_grounded(store, cfg, _utc(as_of), cues)
 
@@ -1155,7 +1168,7 @@ def create_app(
         )
 
     @app.get("/aircraft/{key}/records", tags=["evidence"])
-    def records_json(key: str, as_of: AsOf = None) -> dict[str, Any]:
+    def records_json(key: str, as_of: AsOfCut = None) -> dict[str, Any]:
         """Draft records summary for the operator's own review, as data: what the workbench
         holds against the record-keeping points of UAS.SPEC.050(1)(g) of Regulation (EU)
         2019/947, with the write journal's head and verify result. It states no record as
@@ -1165,7 +1178,7 @@ def create_app(
         return _records(key, as_of)
 
     @app.get("/aircraft/{key}/records.html", tags=["evidence"], response_class=HTMLResponse)
-    def records_html(key: str, as_of: AsOf = None) -> HTMLResponse:
+    def records_html(key: str, as_of: AsOfCut = None) -> HTMLResponse:
         """The same summary as one self-contained HTML document, printable to PDF."""
         from uas_workbench.evidence import render_records_html
 
@@ -1182,7 +1195,7 @@ def create_app(
         )
 
     @app.get("/fleet/records", tags=["evidence"])
-    def fleet_records_json(as_of: AsOf = None) -> dict[str, Any]:
+    def fleet_records_json(as_of: AsOfCut = None) -> dict[str, Any]:
         """Draft records summary for the operator's own review, for the whole fleet, as data:
         one row per aircraft with the statuses and span its own summary gives, fleet-level
         counts, and one write journal head and verify result for the whole store. Every row
@@ -1193,7 +1206,7 @@ def create_app(
         return _fleet_records(as_of)
 
     @app.get("/fleet/records.html", tags=["evidence"], response_class=HTMLResponse)
-    def fleet_records_html(as_of: AsOf = None) -> HTMLResponse:
+    def fleet_records_html(as_of: AsOfCut = None) -> HTMLResponse:
         """The same fleet summary as one self-contained HTML document, printable to PDF."""
         from uas_workbench.evidence import render_fleet_records_html
 
@@ -1362,7 +1375,8 @@ def create_app(
     def metrics() -> Response:
         # The gauges are computed after a write, and again here once the date their calendar
         # items are counted to has changed (issue #179): an item that falls due while the
-        # service runs was not in them until the next write. One fold of the store a day; a
+        # service runs was not in them until the next write. One fold of the store a day,
+        # and one more for every scrape that arrives while it runs (one at a time); a
         # store that cannot be read then answers 503, as on every route that reads it. A
         # comment, not a docstring: the OpenAPI document stays as it was.
         if counted_to(clock.latest()) != gauges_counted_to():

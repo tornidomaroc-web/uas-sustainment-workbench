@@ -7,10 +7,12 @@ What operators see change:
 - A service read that sends no `as_of`, and the `/metrics` gauges, count calendar items to
   the date at UTC+14:00, the latest local date anywhere, so that no reader's own date is
   later than the date counted to, whatever zone the service and the reader are in (#179).
-  0.6.8 counted them to the date of the machine the service runs on, one day late for a
-  client whose own date was already the next day. The answer's `UASW-Counted-To` header, the
-  item's sentence and the `uasw_calendar_counted_to` series name the date. A read that sends
-  `as_of` is answered as on 0.6.8, and so is every `uasw` command.
+  0.6.8 counted them to the later of the date of the machine the service runs on and its
+  UTC date, one day late for a client whose own date was already the next day. The answer's
+  `UASW-Counted-To` header and the `uasw_calendar_counted_to` series name the date; the
+  item's sentence names it from 10:00 UTC to midnight UTC, when it is later than the UTC
+  date, and not in the other ten hours. A read that sends `as_of` is answered as on 0.6.8,
+  and so is every `uasw` command.
 
 Earlier than on 0.6.8, never later:
 
@@ -37,10 +39,15 @@ Earlier than on 0.6.8, never later:
 - The gauges were computed when the service started and after each write, never because
   time passed: an item that fell due while the service ran was not in them until the next
   write, on every machine. A scrape now computes them again once the date they are counted
-  to has changed, which reads the store once a day; if the store cannot be read then, that
-  scrape is answered 503 with the reason, as every route that reads the store is.
+  to has changed, which reads the store once a day, and once more for every scrape that
+  arrives while that read is running (16 scrapes released together at one date change
+  computed 16 times, one at a time); if the store file cannot be read then, that scrape is
+  answered 503 with the reason and no series at all, as every route that reads the store
+  is, and the scrape after the file is restored in place is answered with the new date's
+  values.
 - Not changed: an answer to a read that sends `as_of`; the records summaries and the
-  grounded-flights routes, which count no calendar item to a date nobody sent;
+  grounded-flights routes, which count no calendar item to a date nobody sent, send no
+  `UASW-Counted-To` header and keep the `as_of` description 0.6.8 gave in `/openapi.json`;
   `uasw export-static`, whose page states the time it was computed at, and every other
   `uasw` command, which count to their own machine's date (#176). No row is rewritten, and
   `uasw verify` prints the same journal head as before.

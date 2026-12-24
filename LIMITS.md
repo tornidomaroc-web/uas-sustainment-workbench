@@ -494,13 +494,16 @@ field-level tables. This file is about what that means for a maintenance tool.
   `/aircraft/{key}/evidence` and its `.html`) is the present instant written at UTC+14:00,
   the latest local date anywhere, whatever zone the service's machine is in, and so are the
   `/metrics` gauges, which take no `as_of` (issue #179): no reader's own date is later than
-  the date counted to. The answer's `UASW-Counted-To` header, the item's sentence and the
-  `uasw_calendar_counted_to` series name that date. The cost is a reading that can be early:
+  the date counted to. The answer's `UASW-Counted-To` header and the
+  `uasw_calendar_counted_to` series name that date; the item's sentence names it from 10:00
+  UTC to midnight UTC, when it is later than the UTC date. The cost is a reading that can be
+  early:
   the date at UTC+14:00 changes at 10:00 UTC, so from then until the reader's own midnight
   the reading is one day earlier than the reader's own date gives, which is 14 hours a day
   for a reader in UTC and every hour for a reader at -10:00 or west of it, and it is two
-  days earlier for one hour a day at -11:00 and two at -12:00. 0.6.8 and earlier counted
-  such a read to the date of the service's machine: with the service in UTC at 21:00 on
+  days earlier for one hour a day at -11:00 and two at -12:00. 0.6.8 counted such a read to
+  the later of the date of the service's machine and its UTC date: with the service in UTC
+  at 21:00 on
   2026-08-31, a client at +05:00, where it is 02:00 on 1 September, read an annual
   inspection due by 2026-08-31 as due in 0 days, serviceable; it now reads 1 day overdue,
   unserviceable, as it does with `as_of=2026-09-01T02:00:00+05:00` (the plus sign sent as
