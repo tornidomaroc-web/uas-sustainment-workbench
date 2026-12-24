@@ -139,7 +139,8 @@ this release knows of. Seven can read later than the records allow:
 - Flight no log covers adds no cycle and counts toward the part fitted when the log before it
   started (#153).
 - A log refused as damaged stores nothing, so its flight adds no cycle and its hours count
-  only as far as a later log's lifetime counter covers them, as the refusal says (#87).
+  only as far as a later log's lifetime counter covers them. The refusal says so, except for
+  some damaged PX4 logs, refused with a raw reason or none (#87, #128).
 
 An entry recorded with no `--at` by 0.6.7 or earlier holds the UTC time alone, so an annual
 inspection recorded late on a month's last day west of UTC still reads due a month late until
