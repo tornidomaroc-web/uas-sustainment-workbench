@@ -10,7 +10,8 @@ What operators see, late readings before anything else (figures in the entries b
   service runs on, so a client whose own date is already the next day reads a calendar item
   one day late. Send `as_of` with your offset (#179).
 - Late since 0.6.7, which did not say so: around a leap day the records summary can say the
-  records reach back 3 years some hours before a count on local dates allows (#180).
+  records reach back 3 years some hours before a count on local dates allows. Do not rely on
+  "covered" read on 28 or 29 February: read it again on 1 March, local date (#180).
 - Still late, a log whose file name is already stored for its aircraft: it is not stored,
   even when it is another flight, so that flight is missing from the counts. Give each log a
   name of its own (#147).
@@ -82,8 +83,10 @@ Can read later than the records allow:
 - #180 (new in 0.6.7): around a leap day the span word of the records summary, and of each
   row of the fleet records summary, can say "covered" some hours before local dates allow,
   for an earliest record on local 29 February west of UTC, or early on local 1 March east of
-  it. The two cases are above. At any offset the word can also go back from "covered" to "not
-  yet 3 years" for part of 29 February, which is early, and is so on 0.6.6 too.
+  it. The two cases are above. Until it is fixed, do not rely on "covered" read on 28 or 29
+  February, local date: read the summary again on 1 March (LIMITS.md). At any offset the word
+  can also go back from "covered" to "not yet 3 years" for part of 29 February in UTC, which
+  is early, and is so on 0.6.6 too.
 - #147 (in 0.6.6 and 0.6.7 too): a log whose file name, its extension aside, is already
   stored for that aircraft is not stored, even when it is another flight. `uasw ingest`
   says so in one warning and exits 0 (#73); `POST /ingest` answers 409. That flight adds no
@@ -127,10 +130,12 @@ Wording, routes, speed and tests:
   retracted before and fitted again after.
 - #157: the records summary and the evidence pack are slow on a long history, on read routes
   that need no token, and the time grows faster than the number of logs. Run for this release
-  on Windows 11 with Python 3.12 and little else running, for one aircraft whose daily logs
-  carry a lifetime counter: each took about 4 s with 200 logs and about 19 s with 400, and
-  the records summary took 816 s with 1095. 0.6.7 said about 30 s for three years of daily
-  logs; do not count on that figure.
+  on Windows 11 with Python 3.12, for one aircraft whose daily logs carry a lifetime counter,
+  each command alone in its own process, and the figures move from run to run: with 200 logs
+  each took 3 to 5 s; with 400 logs, 15 to 31 s, the longest while other programs held the
+  processor; and the records summary with 1095 logs took 519 s in one run, at a processor
+  load of 2 to 18 percent, and 816 s in another, at 11 to 16 percent. 0.6.7 said about 30 s
+  for three years of daily logs; do not count on that figure.
 - #145: `uasw-census px4-excerpt` prints a refused key raw, so a key holding a newline or a
   control character breaks its one-line refusal; nothing is written.
 - #128: some damaged PX4 ULogs are refused with a raw Python reason, or none, and with no
