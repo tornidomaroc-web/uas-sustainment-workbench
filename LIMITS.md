@@ -1438,7 +1438,12 @@ field-level tables. This file is about what that means for a maintenance tool.
   "covered" some hours before a count on local dates does, for an earliest record on local 29
   February west of UTC, or early on local 1 March east of it. An earliest record of
   2024-02-29T19:00-05:00 read at 2027-02-28T19:30-05:00 says "covered", where local dates, and
-  0.6.6, give "not yet 3 years". On 29 February itself the word can go back from "covered" to
+  0.6.6, give "not yet 3 years". Until this is fixed, do not rely on "covered" read on 28 or
+  29 February, local date: read the summary again on 1 March, local date. Run on this
+  version, the record above reads "covered" at 2027-03-01T00:00-05:00, as local dates do. An
+  earliest record of 2025-03-01T02:00+05:00 reads "covered" at 2028-02-29T03:00+05:00, which
+  is late, "not yet 3 years" at 2028-03-01T00:00+05:00, which is early, and "covered" at
+  2028-03-01T05:00+05:00. On 29 February in UTC the word can go back from "covered" to
   "not yet 3 years" for part of the day, at any offset, which is early. The span says how
   far back the records reach, never whether a record was ever removed, and an aircraft with no
   dated record has a span that is not known. The regulatory wording is paraphrased from the
